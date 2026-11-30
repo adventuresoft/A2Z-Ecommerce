@@ -18,7 +18,6 @@ import {
   ArrowRight,
   ShieldCheck,
   CheckCircle2,
-  Check,
 } from "lucide-react";
 import {
   CategoryTreeNode,
@@ -51,18 +50,9 @@ export function MainNav() {
   const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [activeSlug, setActiveSlug] = useState<string>("");
-  const [copiedCoupon, setCopiedCoupon] = useState(false);
 
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const closeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  const handleCopyCoupon = () => {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText("AZDEAL").catch(() => {});
-    }
-    setCopiedCoupon(true);
-    setTimeout(() => setCopiedCoupon(false), 2000);
-  };
 
   const isActiveRoute = (href: string) => {
     if (!pathname) return false;
@@ -154,18 +144,16 @@ export function MainNav() {
               onClick={() => setIsOpen((prev) => !prev)}
               aria-expanded={isOpen}
               aria-haspopup="true"
-              className={`h-9 px-4 rounded-lg font-semibold text-[13px] whitespace-nowrap shrink-0 flex items-center gap-2 transition-colors duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 ${
-                isOpen
+              className={`h-9 px-4 rounded-lg font-semibold text-[13px] whitespace-nowrap shrink-0 flex items-center gap-2 transition-colors duration-150 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1 ${isOpen
                   ? "bg-blue-700 text-white shadow-sm"
                   : "bg-blue-600 hover:bg-blue-700 text-white shadow-2xs"
-              }`}
+                }`}
             >
               <Menu className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>All Categories</span>
               <ChevronDown
-                className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
-                  isOpen ? "rotate-180" : ""
-                }`}
+                className={`w-4 h-4 shrink-0 transition-transform duration-200 ${isOpen ? "rotate-180" : ""
+                  }`}
                 aria-hidden="true"
               />
             </button>
@@ -205,11 +193,10 @@ export function MainNav() {
                           <div
                             key={cat.id}
                             onMouseEnter={() => setActiveSlug(cat.slug)}
-                            className={`w-full group rounded-xl transition-all cursor-pointer flex items-center justify-between px-3 py-2.5 text-xs font-semibold select-none ${
-                              isSelected
+                            className={`w-full group rounded-xl transition-all cursor-pointer flex items-center justify-between px-3 py-2.5 text-xs font-semibold select-none ${isSelected
                                 ? "bg-white text-blue-700 shadow-xs border border-slate-200/80 font-bold"
                                 : "text-slate-700 hover:bg-white/80 hover:text-blue-700"
-                            }`}
+                              }`}
                           >
                             <Link
                               href={`/category/${cat.slug}`}
@@ -217,11 +204,10 @@ export function MainNav() {
                               className="flex items-center space-x-3 flex-1 min-w-0"
                             >
                               <div
-                                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
-                                  isSelected
+                                className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${isSelected
                                     ? "bg-blue-600 text-white shadow-2xs"
                                     : `${theme.badgeBg} group-hover:scale-105 transition-transform`
-                                }`}
+                                  }`}
                               >
                                 <CategoryIcon name={theme.iconName} className="w-4 h-4" />
                               </div>
@@ -230,11 +216,10 @@ export function MainNav() {
 
                             {hasChildren && (
                               <ChevronRight
-                                className={`w-3.5 h-3.5 transition-all shrink-0 ml-1.5 ${
-                                  isSelected
+                                className={`w-3.5 h-3.5 transition-all shrink-0 ml-1.5 ${isSelected
                                     ? "text-blue-700 translate-x-0.5"
                                     : "text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5"
-                                }`}
+                                  }`}
                               />
                             )}
                           </div>
@@ -403,11 +388,10 @@ export function MainNav() {
             <Link
               href="/"
               aria-current={isActiveRoute("/") ? "page" : undefined}
-              className={`relative h-full px-3 flex items-center whitespace-nowrap shrink-0 transition-colors ${
-                isActiveRoute("/")
+              className={`relative h-full px-3 flex items-center whitespace-nowrap shrink-0 transition-colors ${isActiveRoute("/")
                   ? "text-blue-600 font-semibold"
                   : "text-slate-700 hover:text-blue-600"
-              }`}
+                }`}
             >
               <span>Home</span>
               {isActiveRoute("/") && (
@@ -422,11 +406,10 @@ export function MainNav() {
             <Link
               href="/collections/flash-sale"
               aria-current={isActiveRoute("/collections/flash-sale") ? "page" : undefined}
-              className={`relative h-full px-3 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                isActiveRoute("/collections/flash-sale")
+              className={`relative h-full px-3 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${isActiveRoute("/collections/flash-sale")
                   ? "text-orange-600 font-semibold"
                   : "text-slate-700 hover:text-orange-600"
-              }`}
+                }`}
             >
               <span>Flash Sale</span>
               <span className="bg-orange-600 text-white text-[10px] font-bold uppercase px-1.5 py-0.5 rounded inline-flex items-center leading-none">
@@ -444,11 +427,10 @@ export function MainNav() {
             <Link
               href="/collections/new-arrivals"
               aria-current={isActiveRoute("/collections/new-arrivals") ? "page" : undefined}
-              className={`relative h-full px-3 flex items-center whitespace-nowrap shrink-0 transition-colors ${
-                isActiveRoute("/collections/new-arrivals")
+              className={`relative h-full px-3 flex items-center whitespace-nowrap shrink-0 transition-colors ${isActiveRoute("/collections/new-arrivals")
                   ? "text-blue-600 font-semibold"
                   : "text-slate-700 hover:text-blue-600"
-              }`}
+                }`}
             >
               <span>New Arrivals</span>
               {isActiveRoute("/collections/new-arrivals") && (
@@ -463,11 +445,10 @@ export function MainNav() {
             <Link
               href="/collections/archive"
               aria-current={isActiveRoute("/collections/archive") ? "page" : undefined}
-              className={`relative h-full px-3 flex items-center whitespace-nowrap shrink-0 transition-colors ${
-                isActiveRoute("/collections/archive")
+              className={`relative h-full px-3 flex items-center whitespace-nowrap shrink-0 transition-colors ${isActiveRoute("/collections/archive")
                   ? "text-blue-600 font-semibold"
                   : "text-slate-700 hover:text-blue-600"
-              }`}
+                }`}
             >
               <span>Archive &amp; Clearance</span>
               {isActiveRoute("/collections/archive") && (
@@ -482,11 +463,10 @@ export function MainNav() {
             <Link
               href="/hire"
               aria-current={isActiveRoute("/hire") ? "page" : undefined}
-              className={`relative h-full px-3 flex items-center whitespace-nowrap shrink-0 transition-colors ${
-                isActiveRoute("/hire")
+              className={`relative h-full px-3 flex items-center whitespace-nowrap shrink-0 transition-colors ${isActiveRoute("/hire")
                   ? "text-blue-600 font-semibold"
                   : "text-slate-700 hover:text-blue-600"
-              }`}
+                }`}
             >
               <span>Hire a Professional</span>
               {isActiveRoute("/hire") && (
@@ -501,11 +481,10 @@ export function MainNav() {
             <Link
               href="/membership"
               aria-current={isActiveRoute("/membership") ? "page" : undefined}
-              className={`relative h-full px-3 flex items-center whitespace-nowrap shrink-0 transition-colors ${
-                isActiveRoute("/membership")
+              className={`relative h-full px-3 flex items-center whitespace-nowrap shrink-0 transition-colors ${isActiveRoute("/membership")
                   ? "text-blue-600 font-semibold"
                   : "text-slate-700 hover:text-blue-600"
-              }`}
+                }`}
             >
               <span>Membership</span>
               {isActiveRoute("/membership") && (
@@ -516,38 +495,6 @@ export function MainNav() {
               )}
             </Link>
           </div>
-        </div>
-
-        {/* Right side Simple Material Coupon Chip */}
-        <div className="hidden xl:flex items-center shrink-0 whitespace-nowrap">
-          <button
-            type="button"
-            onClick={handleCopyCoupon}
-            title="Click to copy coupon code AZDEAL"
-            aria-label="Copy coupon code AZDEAL for 500 Taka off"
-            className="flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-md px-2 py-1 hover:bg-slate-50 transition-colors"
-          >
-            <span>Coupon:</span>
-            <span
-              role="status"
-              aria-live="polite"
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold font-mono tracking-wide border transition-colors ${
-                copiedCoupon
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                  : "bg-orange-50 text-orange-700 border-orange-200"
-              }`}
-            >
-              {copiedCoupon ? (
-                <>
-                  <Check className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
-                  <span>COPIED</span>
-                </>
-              ) : (
-                <span>AZDEAL</span>
-              )}
-            </span>
-            <span className="text-slate-400 text-[11px]">(৳500 OFF)</span>
-          </button>
         </div>
       </div>
     </nav>

@@ -77,6 +77,9 @@ export default function HomePage() {
       {/* 1. Interactive Hero Carousel with Dynamic Settings / Banners */}
       <HeroSlider banners={publicSettings?.heroBanners} />
 
+      {/* 1.5. Storefront Value Propositions Strip (right below Hero Slider) */}
+      <TrustStrip settings={publicSettings ?? undefined} />
+
       {/* 2. Circular Category Strip */}
       <CategoryPills categories={categories || undefined} />
 
@@ -102,10 +105,7 @@ export default function HomePage() {
       {/* 5. Official Brand Partners */}
       <BrandStrip brands={brands ?? undefined} />
 
-      {/* 6. Storefront Value Propositions */}
-      <TrustStrip settings={publicSettings ?? undefined} />
-
-      {/* 7. AZ Insider Club Newsletter */}
+      {/* 6. AZ Insider Club Newsletter */}
       <NewsletterBanner />
     </StorefrontShell>
   );

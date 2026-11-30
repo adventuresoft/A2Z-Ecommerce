@@ -2,7 +2,6 @@
 
 import React from "react";
 import { ShieldCheck, RotateCcw, Truck, Lock, Headphones } from "lucide-react";
-import { Tilt3DCard } from "../UI/Tilt3DCard";
 
 const VALUE_PROPS = [
   {
@@ -80,31 +79,37 @@ export function TrustStrip({ settings }: TrustStripProps = {}) {
   ];
 
   return (
-    <section className="py-10 bg-[#F8FAFC] border-b border-slate-200/80">
+    <section
+      aria-label="Storefront Guarantees"
+      className="py-3.5 sm:py-4 bg-[#F8FAFC] border-b border-slate-200/80"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
-          {valueProps.map((prop) => {
-            const Icon = prop.icon;
-            return (
-              <Tilt3DCard key={prop.title} maxTilt={6} scale={1.015}>
-                <div className="surface-3d rounded-2xl p-4 hover:border-blue-300 transition-[border-color,box-shadow] flex items-center gap-3.5 group h-full">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-2 sm:p-2.5 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.06)]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-2.5">
+            {valueProps.map((prop) => {
+              const Icon = prop.icon;
+              return (
+                <div
+                  key={prop.title}
+                  className="rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 hover:border-blue-300 hover:bg-blue-50/25 transition-colors duration-200 flex items-center gap-3 group h-full"
+                >
                   <div
-                    className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${prop.iconColor}`}
+                    className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${prop.iconColor}`}
                   >
                     <Icon className="w-5 h-5" aria-hidden="true" />
                   </div>
                   <div className="flex flex-col min-w-0">
-                    <span className="text-xs font-extrabold text-slate-900 leading-tight group-hover:text-blue-700 transition-colors">
+                    <span className="text-[12.5px] font-bold text-slate-900 leading-tight group-hover:text-blue-700 transition-colors">
                       {prop.title}
                     </span>
-                    <span className="text-[11px] text-slate-500 leading-snug mt-0.5 truncate">
+                    <span className="text-[11px] font-medium text-slate-500 leading-snug mt-0.5 truncate">
                       {prop.desc}
                     </span>
                   </div>
                 </div>
-              </Tilt3DCard>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     </section>
