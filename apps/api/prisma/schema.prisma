@@ -276,9 +276,12 @@ model ProductVariant {
   productId    String
   sku          String                        @unique @db.VarChar(100)
   barcode      String?                       @db.VarChar(100)
-  regularPrice Decimal                       @db.Decimal(10, 2)
-  salePrice    Decimal?                      @db.Decimal(10, 2)
-  weightGrams  Int?
+  regularPrice   Decimal                       @db.Decimal(10, 2)
+  salePrice      Decimal?                      @db.Decimal(10, 2)
+  salePercentage Decimal?                      @db.Decimal(5, 2)
+  saleStartAt    DateTime?
+  saleEndAt      DateTime?
+  weightGrams    Int?
   imageId      String?
   imageUrl     String?                       @db.VarChar(255)
   isActive     Boolean                       @default(true)

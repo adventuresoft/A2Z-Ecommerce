@@ -24,6 +24,9 @@ export interface ProductVariantItem {
   barcode?: string | null;
   regularPrice: number;
   salePrice?: number | null;
+  salePercentage?: number | null;
+  saleStartAt?: string | null;
+  saleEndAt?: string | null;
   weightGrams?: number | null;
   imageId?: string | null;
   imageUrl?: string | null;
@@ -116,7 +119,10 @@ export interface CreateVariantPayload {
   sku: string;
   barcode?: string;
   regularPrice: number;
-  salePrice?: number;
+  salePrice?: number | null;
+  salePercentage?: number | null;
+  saleStartAt?: string | null;
+  saleEndAt?: string | null;
   weightGrams?: number;
   imageId?: string;
   imageUrl?: string;
@@ -142,7 +148,10 @@ export interface CreateProductPayload {
   // Simple product shortcuts
   sku?: string;
   regularPrice?: number;
-  salePrice?: number;
+  salePrice?: number | null;
+  salePercentage?: number | null;
+  saleStartAt?: string | null;
+  saleEndAt?: string | null;
   weightGrams?: number;
 }
 
@@ -152,7 +161,10 @@ export interface UpdateVariantPayload {
   sku?: string;
   barcode?: string;
   regularPrice?: number;
-  salePrice?: number;
+  salePrice?: number | null;
+  salePercentage?: number | null;
+  saleStartAt?: string | null;
+  saleEndAt?: string | null;
   weightGrams?: number;
   imageId?: string | null;
   imageUrl?: string | null;

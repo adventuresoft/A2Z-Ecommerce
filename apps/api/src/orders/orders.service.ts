@@ -18,6 +18,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import { AuditLogsService } from '../audit-logs/audit-logs.service.js';
 import { TaxesService } from '../taxes/taxes.service.js';
+import { resolveEffectiveSalePrice } from '../products/sale-pricing.util.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import type {
   CancelOrderDto,
@@ -42,7 +43,7 @@ export class OrdersService {
     private readonly auditLogsService: AuditLogsService,
     private readonly taxesService: TaxesService,
     private readonly couponsService: CouponsService,
-  ) {}
+  ) { }
 
   private readonly orderIncludes = {
     items: {
@@ -361,10 +362,9 @@ export class OrdersService {
         }
 
         const quantity = itemMap.get(variant.id) || 1;
+        const effectiveSale = resolveEffectiveSalePrice(variant);
         const price =
-          variant.salePrice !== null
-            ? Number(variant.salePrice)
-            : Number(variant.regularPrice);
+          effectiveSale !== null ? effectiveSale : Number(variant.regularPrice);
         const totalPrice = Number((price * quantity).toFixed(2));
         subtotal += totalPrice;
 
@@ -656,12 +656,13 @@ export class OrdersService {
 
         const itemConf = itemMap.get(variant.id)!;
         const quantity = itemConf.quantity;
+        const effectiveSale = resolveEffectiveSalePrice(variant);
         const price =
           itemConf.unitPrice !== undefined && itemConf.unitPrice >= 0
             ? Number(itemConf.unitPrice)
-            : variant.salePrice !== null
-            ? Number(variant.salePrice)
-            : Number(variant.regularPrice);
+            : effectiveSale !== null
+              ? effectiveSale
+              : Number(variant.regularPrice);
         const totalPrice = price * quantity;
         subtotal += totalPrice;
 

@@ -63,6 +63,15 @@ export class ProductVariantResponseDto {
   salePrice?: number | null;
 
   @ApiPropertyOptional()
+  salePercentage?: number | null;
+
+  @ApiPropertyOptional()
+  saleStartAt?: Date | null;
+
+  @ApiPropertyOptional()
+  saleEndAt?: Date | null;
+
+  @ApiPropertyOptional()
   weightGrams?: number | null;
 
   @ApiPropertyOptional()

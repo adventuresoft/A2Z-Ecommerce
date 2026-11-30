@@ -3,12 +3,14 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsDateString,
   IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -45,13 +47,40 @@ export class CreateProductVariantDto {
 
   @ApiPropertyOptional({
     example: 24.99,
-    description: 'Discounted promotional sale price',
+    description: 'Discounted promotional sale price (legacy / auto-calculated from salePercentage)',
   })
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Sale price must be a valid number' })
   @IsOptional()
   @Min(0.01, { message: 'Sale price must be greater than 0' })
   salePrice?: number;
+
+  @ApiPropertyOptional({
+    example: 15,
+    description: 'Sale discount percentage (0.01 to 99.99)',
+  })
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Sale percentage must be a valid number' })
+  @IsOptional()
+  @Min(0.01, { message: 'Sale percentage must be greater than 0' })
+  @Max(99.99, { message: 'Sale percentage must be less than 100' })
+  salePercentage?: number | null;
+
+  @ApiPropertyOptional({
+    example: '2026-12-01T00:00:00.000Z',
+    description: 'Optional ISO datetime when the sale starts',
+  })
+  @IsDateString({}, { message: 'Sale start date must be a valid ISO date string' })
+  @IsOptional()
+  saleStartAt?: string | null;
+
+  @ApiPropertyOptional({
+    example: '2026-12-31T23:59:59.000Z',
+    description: 'Optional ISO datetime when the sale ends',
+  })
+  @IsDateString({}, { message: 'Sale end date must be a valid ISO date string' })
+  @IsOptional()
+  saleEndAt?: string | null;
 
   @ApiPropertyOptional({
     example: 250,
@@ -134,13 +163,40 @@ export class UpdateProductVariantDto {
 
   @ApiPropertyOptional({
     example: 24.99,
-    description: 'Discounted promotional sale price',
+    description: 'Discounted promotional sale price (legacy / auto-calculated from salePercentage)',
   })
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Sale price must be a valid number' })
   @IsOptional()
   @Min(0.01, { message: 'Sale price must be greater than 0' })
   salePrice?: number;
+
+  @ApiPropertyOptional({
+    example: 15,
+    description: 'Sale discount percentage (0.01 to 99.99)',
+  })
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Sale percentage must be a valid number' })
+  @IsOptional()
+  @Min(0.01, { message: 'Sale percentage must be greater than 0' })
+  @Max(99.99, { message: 'Sale percentage must be less than 100' })
+  salePercentage?: number | null;
+
+  @ApiPropertyOptional({
+    example: '2026-12-01T00:00:00.000Z',
+    description: 'Optional ISO datetime when the sale starts',
+  })
+  @IsDateString({}, { message: 'Sale start date must be a valid ISO date string' })
+  @IsOptional()
+  saleStartAt?: string | null;
+
+  @ApiPropertyOptional({
+    example: '2026-12-31T23:59:59.000Z',
+    description: 'Optional ISO datetime when the sale ends',
+  })
+  @IsDateString({}, { message: 'Sale end date must be a valid ISO date string' })
+  @IsOptional()
+  saleEndAt?: string | null;
 
   @ApiPropertyOptional({
     example: 250,

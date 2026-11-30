@@ -18,6 +18,21 @@ export interface VariantRow extends CreateVariantPayload {
   attributeLabels?: string[];
 }
 
+function toDateTimeLocal(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function computeDiscountedPrice(regularPrice: number, salePercentage?: number | null): number | null {
+  if (!salePercentage || salePercentage <= 0 || salePercentage >= 100 || regularPrice <= 0) {
+    return null;
+  }
+  return Math.round(regularPrice * (1 - salePercentage / 100) * 100) / 100;
+}
+
 interface VariantMatrixGeneratorProps {
   productTitle: string;
   galleryImages: ProductImageItem[];
@@ -95,10 +110,10 @@ export function VariantMatrixGenerator({
           const valObj = attr?.values?.find((v) => v.id === vid);
           return valObj
             ? {
-                id: valObj.id,
-                label: valObj.label || valObj.value,
-                name: attr?.name || "Option",
-              }
+              id: valObj.id,
+              label: valObj.label || valObj.value,
+              name: attr?.name || "Option",
+            }
             : null;
         })
         .filter(Boolean) as { id: string; label: string; name: string }[];
@@ -265,11 +280,10 @@ export function VariantMatrixGenerator({
                           <button
                             key={val.id}
                             type="button"
-                            className={`btn btn-xs rounded-pill border d-flex align-items-center gap-1 ${
-                              isSelected
+                            className={`btn btn-xs rounded-pill border d-flex align-items-center gap-1 ${isSelected
                                 ? "btn-primary text-white"
                                 : "btn-outline-secondary text-dark bg-light"
-                            }`}
+                              }`}
                             style={{ fontSize: "0.75rem", padding: "0.2rem 0.55rem" }}
                             onClick={() => toggleValue(attr.id, val.id)}
                           >
@@ -310,205 +324,258 @@ export function VariantMatrixGenerator({
             <table className="table table-bordered table-hover align-middle mb-0" style={{ fontSize: "0.85rem" }}>
               <thead className="table-light">
                 <tr>
-                  <th style={{ width: "25%" }}>SKU & Options</th>
-                  <th style={{ width: "15%" }}>Regular Price ($)</th>
-                  <th style={{ width: "15%" }}>Sale Price ($)</th>
-                  <th style={{ width: "15%" }}>Barcode</th>
-                  <th style={{ width: "20%" }}>Variant Photo (Option B)</th>
-                  <th style={{ width: "5%" }} className="text-center">Status</th>
-                  <th style={{ width: "5%" }} className="text-center">Action</th>
+                  <th style={{ width: "20%" }}>SKU &amp; Options</th>
+                  <th style={{ width: "12%" }}>Regular Price ($)</th>
+                  <th style={{ width: "13%" }}>Sale (%)</th>
+                  <th style={{ width: "22%" }}>Sale Time Frame (Optional)</th>
+                  <th style={{ width: "12%" }}>Barcode</th>
+                  <th style={{ width: "13%" }}>Variant Photo</th>
+                  <th style={{ width: "4%" }} className="text-center">Status</th>
+                  <th style={{ width: "4%" }} className="text-center">Action</th>
                 </tr>
               </thead>
               <tbody>
-                {variants.map((v, index) => (
-                  <tr key={v.tempId}>
-                    <td>
-                      <input
-                        type="text"
-                        className="form-control form-control-sm mb-1 fw-bold"
-                        value={v.sku}
-                        onChange={(e) => handleUpdateRow(index, { sku: e.target.value })}
-                        placeholder="SKU-CODE"
-                        required
-                      />
-                      {v.attributeLabels && v.attributeLabels.length > 0 && (
-                        <div className="d-flex flex-wrap gap-1">
-                          {v.attributeLabels.map((lbl, lIdx) => (
-                            <span key={lIdx} className="badge bg-secondary-subtle text-secondary border" style={{ fontSize: "0.68rem" }}>
-                              {lbl}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        className="form-control form-control-sm"
-                        value={v.regularPrice}
-                        onChange={(e) =>
-                          handleUpdateRow(index, { regularPrice: parseFloat(e.target.value) || 0 })
-                        }
-                        required
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        className="form-control form-control-sm"
-                        value={v.salePrice ?? ""}
-                        placeholder="Optional"
-                        onChange={(e) =>
-                          handleUpdateRow(index, {
-                            salePrice: e.target.value ? parseFloat(e.target.value) : undefined,
-                          })
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="text"
-                        className="form-control form-control-sm"
-                        value={v.barcode ?? ""}
-                        placeholder="UPC / EAN"
-                        onChange={(e) =>
-                          handleUpdateRow(index, {
-                            barcode: e.target.value ? e.target.value : undefined,
-                          })
-                        }
-                      />
-                    </td>
-                    <td>
-                      {/* Photo preview if present */}
-                      {(() => {
-                        let previewSrc: string | null = null;
-                        let label = "";
-
-                        if (v.imageUrl) {
-                          previewSrc = v.imageUrl.startsWith("http")
-                            ? v.imageUrl
-                            : `${API_URL}${v.imageUrl}`;
-                          label = "Uploaded";
-                        } else if (v.imageId) {
-                          const found = galleryImages.find((img) => img.id === v.imageId);
-                          if (found) {
-                            previewSrc = found.imageUrl.startsWith("http")
-                              ? found.imageUrl
-                              : `${API_URL}${found.imageUrl}`;
-                            label = "Gallery";
-                          }
-                        }
-
-                        if (!previewSrc) return null;
-
-                        return (
-                          <div className="mb-1 p-1 bg-light border rounded d-flex align-items-center justify-content-between">
-                            <div className="d-flex align-items-center gap-1 overflow-hidden">
-                              <img
-                                src={previewSrc}
-                                alt="Variant thumbnail"
-                                className="rounded border"
-                                style={{ width: "24px", height: "24px", objectFit: "cover", flexShrink: 0 }}
-                              />
-                              <span className="badge bg-success-subtle text-success p-1" style={{ fontSize: "0.68rem" }}>
-                                {label}
+                {variants.map((v, index) => {
+                  const previewPrice = computeDiscountedPrice(v.regularPrice, v.salePercentage);
+                  return (
+                    <tr key={v.tempId}>
+                      <td>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm mb-1 fw-bold"
+                          value={v.sku}
+                          onChange={(e) => handleUpdateRow(index, { sku: e.target.value })}
+                          placeholder="SKU-CODE"
+                          required
+                        />
+                        {v.attributeLabels && v.attributeLabels.length > 0 && (
+                          <div className="d-flex flex-wrap gap-1">
+                            {v.attributeLabels.map((lbl, lIdx) => (
+                              <span key={lIdx} className="badge bg-secondary-subtle text-secondary border" style={{ fontSize: "0.68rem" }}>
+                                {lbl}
                               </span>
-                            </div>
-                            <button
-                              type="button"
-                              className="btn btn-link btn-sm p-0 text-danger"
-                              title="Clear photo"
-                              onClick={() => handleUpdateRow(index, { imageUrl: undefined, imageId: undefined })}
-                            >
-                              <i className="bi bi-x-circle"></i>
-                            </button>
+                            ))}
                           </div>
-                        );
-                      })()}
-
-                      {/* Direct File Upload Option */}
-                      <div className="d-flex align-items-center gap-1 mb-1">
-                        <label
-                          className={`btn btn-sm btn-outline-primary py-0 px-2 d-inline-flex align-items-center gap-1 w-100 justify-content-center ${
-                            uploadingIndex === index ? "disabled" : ""
-                          }`}
-                          style={{ fontSize: "0.75rem", cursor: "pointer" }}
-                        >
-                          {uploadingIndex === index ? (
-                            <>
-                              <span className="spinner-border spinner-border-sm" role="status"></span>
-                              Uploading...
-                            </>
-                          ) : (
-                            <>
-                              <i className="bi bi-cloud-arrow-up"></i>
-                              Upload Photo
-                            </>
-                          )}
+                        )}
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          className="form-control form-control-sm"
+                          value={v.regularPrice}
+                          onChange={(e) =>
+                            handleUpdateRow(index, { regularPrice: parseFloat(e.target.value) || 0 })
+                          }
+                          required
+                        />
+                      </td>
+                      <td>
+                        <div className="input-group input-group-sm">
                           <input
-                            type="file"
-                            accept="image/*"
-                            className="d-none"
-                            disabled={uploadingIndex === index}
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max="99.99"
+                            className="form-control form-control-sm"
+                            value={v.salePercentage ?? ""}
+                            placeholder="0"
                             onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) handleUploadVariantPhoto(index, file);
-                              e.target.value = "";
+                              const raw = e.target.value;
+                              const pct = raw === "" ? null : parseFloat(raw);
+                              handleUpdateRow(index, {
+                                salePercentage: pct !== null && !Number.isNaN(pct) ? pct : null,
+                                salePrice: null,
+                              });
                             }}
                           />
-                        </label>
-                      </div>
-
-                      {/* Or Select from Gallery Images */}
-                      {galleryImages.length > 0 && (
-                        <select
-                          className="form-select form-select-sm"
-                          style={{ fontSize: "0.72rem" }}
-                          value={v.imageId ?? ""}
+                          <span className="input-group-text">%</span>
+                        </div>
+                        {previewPrice !== null && (
+                          <div className="small text-success fw-semibold mt-1" style={{ fontSize: "0.72rem" }}>
+                            Sale: ${previewPrice.toFixed(2)}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <div className="d-flex flex-column gap-1">
+                          <div className="input-group input-group-sm">
+                            <span className="input-group-text" style={{ fontSize: "0.7rem", minWidth: "40px" }}>
+                              Start
+                            </span>
+                            <input
+                              type="datetime-local"
+                              className="form-control form-control-sm"
+                              style={{ fontSize: "0.72rem" }}
+                              value={toDateTimeLocal(v.saleStartAt)}
+                              disabled={!v.salePercentage || v.salePercentage <= 0}
+                              onChange={(e) =>
+                                handleUpdateRow(index, {
+                                  saleStartAt: e.target.value ? new Date(e.target.value).toISOString() : null,
+                                })
+                              }
+                            />
+                          </div>
+                          <div className="input-group input-group-sm">
+                            <span className="input-group-text" style={{ fontSize: "0.7rem", minWidth: "40px" }}>
+                              End
+                            </span>
+                            <input
+                              type="datetime-local"
+                              className="form-control form-control-sm"
+                              style={{ fontSize: "0.72rem" }}
+                              value={toDateTimeLocal(v.saleEndAt)}
+                              disabled={!v.salePercentage || v.salePercentage <= 0}
+                              onChange={(e) =>
+                                handleUpdateRow(index, {
+                                  saleEndAt: e.target.value ? new Date(e.target.value).toISOString() : null,
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          value={v.barcode ?? ""}
+                          placeholder="UPC / EAN"
                           onChange={(e) =>
                             handleUpdateRow(index, {
-                              imageId: e.target.value ? e.target.value : undefined,
-                              imageUrl: undefined,
+                              barcode: e.target.value ? e.target.value : undefined,
                             })
                           }
-                        >
-                          <option value="">Or pick gallery...</option>
-                          {galleryImages.map((img, imgIdx) => (
-                            <option key={img.id} value={img.id}>
-                              Photo #{imgIdx + 1} {img.altText ? `(${img.altText})` : ""} {img.isPrimary ? "[Cover]" : ""}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </td>
-                    <td className="text-center">
-                      <div className="form-check form-switch d-inline-block">
-                        <input
-                          type="checkbox"
-                          className="form-check-input"
-                          checked={v.isActive ?? true}
-                          onChange={(e) => handleUpdateRow(index, { isActive: e.target.checked })}
                         />
-                      </div>
-                    </td>
-                    <td className="text-center">
-                      {can("variants", "delete") && (
-                        <button
-                          type="button"
-                          className="btn btn-outline-danger btn-sm p-1"
-                          title="Remove Variant"
-                          onClick={() => handleRemoveRow(index)}
-                        >
-                          <i className="bi bi-trash"></i>
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td>
+                        {/* Photo preview if present */}
+                        {(() => {
+                          let previewSrc: string | null = null;
+                          let label = "";
+
+                          if (v.imageUrl) {
+                            previewSrc = v.imageUrl.startsWith("http")
+                              ? v.imageUrl
+                              : `${API_URL}${v.imageUrl}`;
+                            label = "Uploaded";
+                          } else if (v.imageId) {
+                            const found = galleryImages.find((img) => img.id === v.imageId);
+                            if (found) {
+                              previewSrc = found.imageUrl.startsWith("http")
+                                ? found.imageUrl
+                                : `${API_URL}${found.imageUrl}`;
+                              label = "Gallery";
+                            }
+                          }
+
+                          if (!previewSrc) return null;
+
+                          return (
+                            <div className="mb-1 p-1 bg-light border rounded d-flex align-items-center justify-content-between">
+                              <div className="d-flex align-items-center gap-1 overflow-hidden">
+                                <img
+                                  src={previewSrc}
+                                  alt="Variant thumbnail"
+                                  className="rounded border"
+                                  style={{ width: "24px", height: "24px", objectFit: "cover", flexShrink: 0 }}
+                                />
+                                <span className="badge bg-success-subtle text-success p-1" style={{ fontSize: "0.68rem" }}>
+                                  {label}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-link btn-sm p-0 text-danger"
+                                title="Clear photo"
+                                onClick={() => handleUpdateRow(index, { imageUrl: undefined, imageId: undefined })}
+                              >
+                                <i className="bi bi-x-circle"></i>
+                              </button>
+                            </div>
+                          );
+                        })()}
+
+                        {/* Direct File Upload Option */}
+                        <div className="d-flex align-items-center gap-1 mb-1">
+                          <label
+                            className={`btn btn-sm btn-outline-primary py-0 px-2 d-inline-flex align-items-center gap-1 w-100 justify-content-center ${uploadingIndex === index ? "disabled" : ""
+                              }`}
+                            style={{ fontSize: "0.75rem", cursor: "pointer" }}
+                          >
+                            {uploadingIndex === index ? (
+                              <>
+                                <span className="spinner-border spinner-border-sm" role="status"></span>
+                                Uploading...
+                              </>
+                            ) : (
+                              <>
+                                <i className="bi bi-cloud-arrow-up"></i>
+                                Upload Photo
+                              </>
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="d-none"
+                              disabled={uploadingIndex === index}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) handleUploadVariantPhoto(index, file);
+                                e.target.value = "";
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        {/* Or Select from Gallery Images */}
+                        {galleryImages.length > 0 && (
+                          <select
+                            className="form-select form-select-sm"
+                            style={{ fontSize: "0.72rem" }}
+                            value={v.imageId ?? ""}
+                            onChange={(e) =>
+                              handleUpdateRow(index, {
+                                imageId: e.target.value ? e.target.value : undefined,
+                                imageUrl: undefined,
+                              })
+                            }
+                          >
+                            <option value="">Or pick gallery...</option>
+                            {galleryImages.map((img, imgIdx) => (
+                              <option key={img.id} value={img.id}>
+                                Photo #{imgIdx + 1} {img.altText ? `(${img.altText})` : ""} {img.isPrimary ? "[Cover]" : ""}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </td>
+                      <td className="text-center">
+                        <div className="form-check form-switch d-inline-block">
+                          <input
+                            type="checkbox"
+                            className="form-check-input"
+                            checked={v.isActive ?? true}
+                            onChange={(e) => handleUpdateRow(index, { isActive: e.target.checked })}
+                          />
+                        </div>
+                      </td>
+                      <td className="text-center">
+                        {can("variants", "delete") && (
+                          <button
+                            type="button"
+                            className="btn btn-outline-danger btn-sm p-1"
+                            title="Remove Variant"
+                            onClick={() => handleRemoveRow(index)}
+                          >
+                            <i className="bi bi-trash"></i>
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsDateString,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -10,6 +11,7 @@ import {
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -180,6 +182,33 @@ export class CreateProductDto {
   @IsOptional()
   @Min(0.01)
   salePrice?: number;
+
+  @ApiPropertyOptional({
+    example: 15,
+    description: 'Simple product sale discount percentage (used when variants array is empty)',
+  })
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsOptional()
+  @Min(0.01)
+  @Max(99.99)
+  salePercentage?: number | null;
+
+  @ApiPropertyOptional({
+    example: '2026-12-01T00:00:00.000Z',
+    description: 'Optional ISO datetime when the simple product sale starts',
+  })
+  @IsDateString()
+  @IsOptional()
+  saleStartAt?: string | null;
+
+  @ApiPropertyOptional({
+    example: '2026-12-31T23:59:59.000Z',
+    description: 'Optional ISO datetime when the simple product sale ends',
+  })
+  @IsDateString()
+  @IsOptional()
+  saleEndAt?: string | null;
 
   @ApiPropertyOptional({
     example: 250,

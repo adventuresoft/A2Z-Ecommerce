@@ -49,7 +49,9 @@ export default function NewProductPage() {
   const [isMultiVariant, setIsMultiVariant] = useState(false);
   const [simpleSku, setSimpleSku] = useState("");
   const [simpleRegularPrice, setSimpleRegularPrice] = useState("29.99");
-  const [simpleSalePrice, setSimpleSalePrice] = useState("");
+  const [simpleSalePercentage, setSimpleSalePercentage] = useState("");
+  const [simpleSaleStartAt, setSimpleSaleStartAt] = useState("");
+  const [simpleSaleEndAt, setSimpleSaleEndAt] = useState("");
   const [simpleWeightGrams, setSimpleWeightGrams] = useState("200");
 
   // Multi-variant rows
@@ -120,7 +122,9 @@ export default function NewProductPage() {
           sku: v.sku.trim(),
           barcode: v.barcode?.trim() || undefined,
           regularPrice: typeof v.regularPrice === "number" ? v.regularPrice : parseFloat(String(v.regularPrice)),
-          salePrice: v.salePrice ? (typeof v.salePrice === "number" ? v.salePrice : parseFloat(String(v.salePrice))) : undefined,
+          salePercentage: v.salePercentage ? Number(v.salePercentage) : null,
+          saleStartAt: v.saleStartAt || null,
+          saleEndAt: v.saleEndAt || null,
           weightGrams: v.weightGrams ? parseInt(String(v.weightGrams), 10) : undefined,
           imageId: v.imageId || undefined,
           imageUrl: v.imageUrl?.trim() || undefined,
@@ -130,7 +134,9 @@ export default function NewProductPage() {
       } else {
         payload.sku = simpleSku.trim() || undefined;
         payload.regularPrice = parseFloat(simpleRegularPrice) || 0.01;
-        payload.salePrice = simpleSalePrice ? parseFloat(simpleSalePrice) : undefined;
+        payload.salePercentage = simpleSalePercentage ? parseFloat(simpleSalePercentage) : null;
+        payload.saleStartAt = simpleSaleStartAt ? new Date(simpleSaleStartAt).toISOString() : null;
+        payload.saleEndAt = simpleSaleEndAt ? new Date(simpleSaleEndAt).toISOString() : null;
         payload.weightGrams = simpleWeightGrams ? parseInt(simpleWeightGrams, 10) : undefined;
       }
 
@@ -243,95 +249,6 @@ export default function NewProductPage() {
                     disabled={submitting}
                   />
                 </div>
-              </div>
-            </div>
-
-            {/* Variants Mode Selector */}
-            <div className="card shadow-sm border-0 mb-4">
-              <div className="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
-                <h5 className="card-title fw-bold m-0 d-flex align-items-center gap-2">
-                  <i className="bi bi-tags text-primary"></i>
-                  Product Pricing &amp; SKUs
-                </h5>
-                <div className="form-check form-switch m-0">
-                  <input
-                    className="form-check-input"
-                    type="checkbox"
-                    id="multiVariantSwitch"
-                    checked={isMultiVariant}
-                    onChange={(e) => setIsMultiVariant(e.target.checked)}
-                  />
-                  <label className="form-check-label fw-semibold small" htmlFor="multiVariantSwitch">
-                    {isMultiVariant ? "Multi-Variant Mode" : "Simple Single SKU"}
-                  </label>
-                </div>
-              </div>
-
-              <div className="card-body">
-                {!isMultiVariant ? (
-                  <div className="row g-3">
-                    <div className="col-12 col-md-6">
-                      <label className="form-label fw-semibold">
-                        SKU Code <span className="text-muted small fw-normal">(Auto-generated if blank)</span>
-                      </label>
-                      <input
-                        type="text"
-                        className="form-control font-monospace"
-                        placeholder="TSH-001"
-                        value={simpleSku}
-                        onChange={(e) => setSimpleSku(e.target.value)}
-                      />
-                    </div>
-                    <div className="col-12 col-md-6">
-                      <label className="form-label fw-semibold">
-                        Regular Price ($) <span className="text-danger">*</span>
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        inputMode="decimal"
-                        className="form-control"
-                        placeholder="29.99"
-                        value={simpleRegularPrice}
-                        onChange={(e) => setSimpleRegularPrice(e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="col-12 col-md-6">
-                      <label className="form-label fw-semibold">Sale Price ($)</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        inputMode="decimal"
-                        className="form-control"
-                        placeholder="Optional promotional price"
-                        value={simpleSalePrice}
-                        onChange={(e) => setSimpleSalePrice(e.target.value)}
-                      />
-                    </div>
-                    <div className="col-12 col-md-6">
-                      <label className="form-label fw-semibold">Weight (grams)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        inputMode="numeric"
-                        className="form-control"
-                        placeholder="200"
-                        value={simpleWeightGrams}
-                        onChange={(e) => setSimpleWeightGrams(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <VariantMatrixGenerator
-                    productTitle={title}
-                    galleryImages={[]}
-                    variants={variants}
-                    onChange={setVariants}
-                  />
-                )}
               </div>
             </div>
 
@@ -511,6 +428,138 @@ export default function NewProductPage() {
                     </>
                   )}
                 </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Full-Width Product Pricing & Variants Section */}
+          <div className="col-12">
+            <div className="card shadow-sm border-0 mb-4">
+              <div className="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
+                <h5 className="card-title fw-bold m-0 d-flex align-items-center gap-2">
+                  <i className="bi bi-tags text-primary"></i>
+                  Product Variants &amp; Attributes / Pricing
+                </h5>
+                <div className="form-check form-switch m-0">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    id="multiVariantSwitch"
+                    checked={isMultiVariant}
+                    onChange={(e) => setIsMultiVariant(e.target.checked)}
+                  />
+                  <label className="form-check-label fw-semibold small" htmlFor="multiVariantSwitch">
+                    {isMultiVariant ? "Multi-Variant Mode" : "Simple Single SKU"}
+                  </label>
+                </div>
+              </div>
+
+              <div className="card-body">
+                {!isMultiVariant ? (
+                  <div className="row g-3">
+                    <div className="col-12 col-md-4">
+                      <label className="form-label fw-semibold">
+                        SKU Code <span className="text-muted small fw-normal">(Auto-generated if blank)</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control font-monospace"
+                        placeholder="TSH-001"
+                        value={simpleSku}
+                        onChange={(e) => setSimpleSku(e.target.value)}
+                      />
+                    </div>
+                    <div className="col-12 col-md-4">
+                      <label className="form-label fw-semibold">
+                        Regular Price ($) <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        inputMode="decimal"
+                        className="form-control"
+                        placeholder="29.99"
+                        value={simpleRegularPrice}
+                        onChange={(e) => setSimpleRegularPrice(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="col-12 col-md-4">
+                      <label className="form-label fw-semibold">Weight (grams)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        inputMode="numeric"
+                        className="form-control"
+                        placeholder="200"
+                        value={simpleWeightGrams}
+                        onChange={(e) => setSimpleWeightGrams(e.target.value)}
+                      />
+                    </div>
+                    <div className="col-12 col-md-4">
+                      <label className="form-label fw-semibold">Sale Percentage (%)</label>
+                      <div className="input-group">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          max="99.99"
+                          inputMode="decimal"
+                          className="form-control"
+                          placeholder="e.g. 15"
+                          value={simpleSalePercentage}
+                          onChange={(e) => setSimpleSalePercentage(e.target.value)}
+                        />
+                        <span className="input-group-text">%</span>
+                      </div>
+                      {(() => {
+                        const reg = parseFloat(simpleRegularPrice);
+                        const pct = parseFloat(simpleSalePercentage);
+                        if (reg > 0 && pct > 0 && pct < 100) {
+                          const calc = Math.round(reg * (1 - pct / 100) * 100) / 100;
+                          return (
+                            <div className="form-text text-success fw-semibold">
+                              Calculated Sale Price: ${calc.toFixed(2)}
+                            </div>
+                          );
+                        }
+                        return null;
+                      })()}
+                    </div>
+                    <div className="col-12 col-md-4">
+                      <label className="form-label fw-semibold">
+                        Sale Start <span className="text-muted small fw-normal">(Optional)</span>
+                      </label>
+                      <input
+                        type="datetime-local"
+                        className="form-control"
+                        value={simpleSaleStartAt}
+                        disabled={!simpleSalePercentage || parseFloat(simpleSalePercentage) <= 0}
+                        onChange={(e) => setSimpleSaleStartAt(e.target.value)}
+                      />
+                    </div>
+                    <div className="col-12 col-md-4">
+                      <label className="form-label fw-semibold">
+                        Sale End <span className="text-muted small fw-normal">(Optional)</span>
+                      </label>
+                      <input
+                        type="datetime-local"
+                        className="form-control"
+                        value={simpleSaleEndAt}
+                        disabled={!simpleSalePercentage || parseFloat(simpleSalePercentage) <= 0}
+                        onChange={(e) => setSimpleSaleEndAt(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <VariantMatrixGenerator
+                    productTitle={title}
+                    galleryImages={[]}
+                    variants={variants}
+                    onChange={setVariants}
+                  />
+                )}
               </div>
             </div>
           </div>

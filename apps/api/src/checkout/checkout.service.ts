@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { TaxesService } from '../taxes/taxes.service.js';
+import { resolveEffectiveSalePrice } from '../products/sale-pricing.util.js';
 import {
   CalculateCheckoutDto,
   CheckoutCalculationResponseDto,
@@ -16,7 +17,7 @@ export class CheckoutService {
     private readonly prisma: PrismaService,
     private readonly couponsService: CouponsService,
     private readonly taxesService: TaxesService,
-  ) {}
+  ) { }
 
   /**
    * Authoritatively calculates pre-checkout totals: subtotal, shipping fee, line VAT,
@@ -71,8 +72,9 @@ export class CheckoutService {
         continue;
       }
 
+      const effectiveSale = resolveEffectiveSalePrice(variant);
       const unitPrice =
-        variant.salePrice !== null ? Number(variant.salePrice) : Number(variant.regularPrice);
+        effectiveSale !== null ? effectiveSale : Number(variant.regularPrice);
       const totalPrice = Number((unitPrice * qty).toFixed(2));
       subtotal += totalPrice;
 

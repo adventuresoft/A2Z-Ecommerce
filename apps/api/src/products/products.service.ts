@@ -9,6 +9,11 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { TagsService } from '../tags/tags.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  calculateSalePercentageFromPrice,
+  calculateSalePriceFromPercentage,
+  resolveEffectiveSalePrice,
+} from './sale-pricing.util.js';
 import type {
   CreateProductDto,
   CreateProductVariantDto,
@@ -40,6 +45,77 @@ export class ProductsService {
     private readonly prisma: PrismaService,
     private readonly tagsService: TagsService,
   ) { }
+
+  private normalizeVariantSaleInput(
+    sku: string,
+    regularPrice: number,
+    input: {
+      salePrice?: number | null;
+      salePercentage?: number | null;
+      saleStartAt?: string | Date | null;
+      saleEndAt?: string | Date | null;
+    },
+  ): {
+    salePrice: number | null;
+    salePercentage: number | null;
+    saleStartAt: Date | null;
+    saleEndAt: Date | null;
+  } {
+    const startAt = input.saleStartAt ? new Date(input.saleStartAt) : null;
+    const endAt = input.saleEndAt ? new Date(input.saleEndAt) : null;
+
+    if (startAt && Number.isNaN(startAt.getTime())) {
+      throw new BadRequestException(`Invalid saleStartAt date for SKU '${sku}'`);
+    }
+    if (endAt && Number.isNaN(endAt.getTime())) {
+      throw new BadRequestException(`Invalid saleEndAt date for SKU '${sku}'`);
+    }
+    if (startAt && endAt && endAt.getTime() <= startAt.getTime()) {
+      throw new BadRequestException(
+        `Sale end date must be after sale start date for SKU '${sku}'`,
+      );
+    }
+
+    if (input.salePercentage !== undefined) {
+      if (input.salePercentage === null || Number(input.salePercentage) === 0) {
+        return { salePrice: null, salePercentage: null, saleStartAt: null, saleEndAt: null };
+      }
+      const pct = Number(input.salePercentage);
+      if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) {
+        throw new BadRequestException(
+          `Sale percentage (${pct}) must be greater than 0 and less than 100 for SKU '${sku}'`,
+        );
+      }
+      return {
+        salePrice: calculateSalePriceFromPercentage(regularPrice, pct),
+        salePercentage: Math.round(pct * 100) / 100,
+        saleStartAt: startAt,
+        saleEndAt: endAt,
+      };
+    }
+
+    if (input.salePrice !== undefined && input.salePrice !== null) {
+      const sl = Number(input.salePrice);
+      if (sl > regularPrice) {
+        throw new BadRequestException(
+          `Sale price (${sl}) cannot be greater than regular price (${regularPrice}) for SKU '${sku}'`,
+        );
+      }
+      return {
+        salePrice: sl,
+        salePercentage: calculateSalePercentageFromPrice(regularPrice, sl),
+        saleStartAt: startAt,
+        saleEndAt: endAt,
+      };
+    }
+
+    return {
+      salePrice: null,
+      salePercentage: null,
+      saleStartAt: null,
+      saleEndAt: null,
+    };
+  }
 
   /**
    * Format text into a clean lowercase kebab-case slug
@@ -140,7 +216,11 @@ export class ProductsService {
         }));
 
         const regPrice = Number(v.regularPrice);
-        const slPrice = v.salePrice !== null && v.salePrice !== undefined ? Number(v.salePrice) : null;
+        const slPrice = resolveEffectiveSalePrice(v);
+        const salePct =
+          v.salePercentage !== null && v.salePercentage !== undefined
+            ? Number(v.salePercentage)
+            : calculateSalePercentageFromPrice(regPrice, slPrice);
 
         return {
           id: v.id,
@@ -149,6 +229,9 @@ export class ProductsService {
           barcode: v.barcode,
           regularPrice: regPrice,
           salePrice: slPrice,
+          salePercentage: salePct,
+          saleStartAt: v.saleStartAt ?? null,
+          saleEndAt: v.saleEndAt ?? null,
           weightGrams: v.weightGrams,
           imageId: v.imageId,
           imageUrl: v.imageUrl || v.image?.imageUrl || null,
@@ -286,14 +369,26 @@ export class ProductsService {
           sku,
           regularPrice,
           salePrice: dto.salePrice,
+          salePercentage: dto.salePercentage,
+          saleStartAt: dto.saleStartAt,
+          saleEndAt: dto.saleEndAt,
           weightGrams: dto.weightGrams,
           isActive: true,
         },
       ];
     }
 
-    // 5. Validate variants (SKU uniqueness, salePrice <= regularPrice)
+    // 5. Validate variants (SKU uniqueness, sale percentage/price & schedule)
     const skus = new Set<string>();
+    const resolvedVariantSales = new Map<
+      string,
+      {
+        salePrice: number | null;
+        salePercentage: number | null;
+        saleStartAt: Date | null;
+        saleEndAt: Date | null;
+      }
+    >();
     for (const v of variantInputs) {
       const normalizedSku = v.sku.trim();
       if (skus.has(normalizedSku)) {
@@ -303,13 +398,10 @@ export class ProductsService {
       }
       skus.add(normalizedSku);
 
-      if (v.salePrice !== undefined && v.salePrice !== null) {
-        if (v.salePrice > v.regularPrice) {
-          throw new BadRequestException(
-            `Sale price (${v.salePrice}) cannot be greater than regular price (${v.regularPrice}) for SKU '${normalizedSku}'`,
-          );
-        }
-      }
+      resolvedVariantSales.set(
+        normalizedSku,
+        this.normalizeVariantSaleInput(normalizedSku, v.regularPrice, v),
+      );
 
       // Check DB uniqueness
       const existingSku = await this.prisma.productVariant.findUnique({
@@ -360,13 +452,23 @@ export class ProductsService {
       });
 
       for (const v of variantInputs) {
+        const normalizedSku = v.sku.trim();
+        const saleData = resolvedVariantSales.get(normalizedSku) ?? {
+          salePrice: null,
+          salePercentage: null,
+          saleStartAt: null,
+          saleEndAt: null,
+        };
         const variant = await tx.productVariant.create({
           data: {
             productId: product.id,
-            sku: v.sku.trim(),
+            sku: normalizedSku,
             barcode: v.barcode?.trim() || null,
             regularPrice: v.regularPrice,
-            salePrice: v.salePrice ?? null,
+            salePrice: saleData.salePrice,
+            salePercentage: saleData.salePercentage,
+            saleStartAt: saleData.saleStartAt,
+            saleEndAt: saleData.saleEndAt,
             weightGrams: v.weightGrams ?? null,
             imageId: v.imageId || null,
             imageUrl: v.imageUrl?.trim() || null,
@@ -631,6 +733,15 @@ export class ProductsService {
     }
 
     // Validate variants if provided
+    const updatedVariantSales = new Map<
+      string,
+      {
+        salePrice: number | null;
+        salePercentage: number | null;
+        saleStartAt: Date | null;
+        saleEndAt: Date | null;
+      }
+    >();
     if (dto.variants !== undefined && Array.isArray(dto.variants) && dto.variants.length > 0) {
       const skus = new Set<string>();
       for (const v of dto.variants) {
@@ -642,13 +753,10 @@ export class ProductsService {
         }
         skus.add(normalizedSku);
 
-        if (v.salePrice !== undefined && v.salePrice !== null) {
-          if (v.salePrice > v.regularPrice) {
-            throw new BadRequestException(
-              `Sale price (${v.salePrice}) cannot be greater than regular price (${v.regularPrice}) for SKU '${normalizedSku}'`,
-            );
-          }
-        }
+        updatedVariantSales.set(
+          normalizedSku,
+          this.normalizeVariantSaleInput(normalizedSku, v.regularPrice, v),
+        );
 
         const existingSku = await this.prisma.productVariant.findUnique({
           where: { sku: normalizedSku },
@@ -724,13 +832,23 @@ export class ProductsService {
 
         // Insert new / updated variants
         for (const v of dto.variants) {
+          const normalizedSku = v.sku.trim();
+          const saleData = updatedVariantSales.get(normalizedSku) ?? {
+            salePrice: null,
+            salePercentage: null,
+            saleStartAt: null,
+            saleEndAt: null,
+          };
           const variant = await tx.productVariant.create({
             data: {
               productId: id,
-              sku: v.sku.trim(),
+              sku: normalizedSku,
               barcode: v.barcode?.trim() || null,
               regularPrice: v.regularPrice,
-              salePrice: v.salePrice ?? null,
+              salePrice: saleData.salePrice,
+              salePercentage: saleData.salePercentage,
+              saleStartAt: saleData.saleStartAt,
+              saleEndAt: saleData.saleEndAt,
               weightGrams: v.weightGrams ?? null,
               imageId: v.imageId || null,
               imageUrl: v.imageUrl?.trim() || null,
@@ -1043,7 +1161,16 @@ export class ProductsService {
       sku: v.sku,
       barcode: v.barcode,
       regularPrice: Number(v.regularPrice),
-      salePrice: v.salePrice !== null ? Number(v.salePrice) : null,
+      salePrice: resolveEffectiveSalePrice(v),
+      salePercentage:
+        v.salePercentage !== null && v.salePercentage !== undefined
+          ? Number(v.salePercentage)
+          : calculateSalePercentageFromPrice(
+            Number(v.regularPrice),
+            v.salePrice !== null ? Number(v.salePrice) : null,
+          ),
+      saleStartAt: v.saleStartAt ?? null,
+      saleEndAt: v.saleEndAt ?? null,
       weightGrams: v.weightGrams,
       imageId: v.imageId,
       imageUrl: v.imageUrl || v.image?.imageUrl || null,
@@ -1111,20 +1238,41 @@ export class ProductsService {
       }
     }
 
-    // Validate prices
+    // Validate prices & schedule
     const regPrice = dto.regularPrice ?? Number(variant.regularPrice);
-    const salePrice =
-      dto.salePrice !== undefined
-        ? dto.salePrice
-        : variant.salePrice !== null
-          ? Number(variant.salePrice)
-          : null;
+    const hasSaleUpdate =
+      dto.salePercentage !== undefined ||
+      dto.salePrice !== undefined ||
+      dto.saleStartAt !== undefined ||
+      dto.saleEndAt !== undefined ||
+      dto.regularPrice !== undefined;
 
-    if (salePrice !== null && salePrice > regPrice) {
-      throw new BadRequestException(
-        `Sale price (${salePrice}) cannot exceed regular price (${regPrice})`,
-      );
-    }
+    const resolvedSale = hasSaleUpdate
+      ? this.normalizeVariantSaleInput(dto.sku?.trim() || variant.sku, regPrice, {
+        salePercentage:
+          dto.salePercentage !== undefined
+            ? dto.salePercentage
+            : dto.salePrice !== undefined
+              ? undefined
+              : variant.salePercentage !== null
+                ? Number(variant.salePercentage)
+                : undefined,
+        salePrice:
+          dto.salePrice !== undefined
+            ? dto.salePrice
+            : dto.salePercentage === undefined &&
+              variant.salePercentage === null &&
+              variant.salePrice !== null
+              ? Number(variant.salePrice)
+              : undefined,
+        saleStartAt:
+          dto.saleStartAt !== undefined
+            ? dto.saleStartAt
+            : variant.saleStartAt,
+        saleEndAt:
+          dto.saleEndAt !== undefined ? dto.saleEndAt : variant.saleEndAt,
+      })
+      : null;
 
     // Validate Option B imageId belonging to same parent product
     if (dto.imageId) {
@@ -1147,7 +1295,10 @@ export class ProductsService {
           sku: dto.sku !== undefined ? dto.sku.trim() : undefined,
           barcode: dto.barcode !== undefined ? dto.barcode?.trim() || null : undefined,
           regularPrice: dto.regularPrice !== undefined ? dto.regularPrice : undefined,
-          salePrice: dto.salePrice !== undefined ? dto.salePrice : undefined,
+          salePrice: resolvedSale ? resolvedSale.salePrice : undefined,
+          salePercentage: resolvedSale ? resolvedSale.salePercentage : undefined,
+          saleStartAt: resolvedSale ? resolvedSale.saleStartAt : undefined,
+          saleEndAt: resolvedSale ? resolvedSale.saleEndAt : undefined,
           weightGrams: dto.weightGrams !== undefined ? dto.weightGrams : undefined,
           imageId: dto.imageId !== undefined ? dto.imageId : undefined,
           imageUrl:
@@ -1195,7 +1346,16 @@ export class ProductsService {
       sku: updated.sku,
       barcode: updated.barcode,
       regularPrice: Number(updated.regularPrice),
-      salePrice: updated.salePrice !== null ? Number(updated.salePrice) : null,
+      salePrice: resolveEffectiveSalePrice(updated),
+      salePercentage:
+        updated.salePercentage !== null && updated.salePercentage !== undefined
+          ? Number(updated.salePercentage)
+          : calculateSalePercentageFromPrice(
+            Number(updated.regularPrice),
+            updated.salePrice !== null ? Number(updated.salePrice) : null,
+          ),
+      saleStartAt: updated.saleStartAt ?? null,
+      saleEndAt: updated.saleEndAt ?? null,
       weightGrams: updated.weightGrams,
       imageId: updated.imageId,
       imageUrl: updated.imageUrl || updated.image?.imageUrl || null,
@@ -1607,7 +1767,7 @@ export class ProductsService {
         lowestRegularPrice = Number(activeVariants[0].regularPrice);
         for (const v of activeVariants) {
           const reg = Number(v.regularPrice);
-          const sale = v.salePrice !== null ? Number(v.salePrice) : null;
+          const sale = resolveEffectiveSalePrice(v);
           const effective = sale !== null ? sale : reg;
           prices.push(effective);
 
@@ -1945,7 +2105,7 @@ export class ProductsService {
 
     const mappedVariants = product.variants.map((v) => {
       const reg = Number(v.regularPrice);
-      const sale = v.salePrice !== null ? Number(v.salePrice) : null;
+      const sale = resolveEffectiveSalePrice(v);
       const stock = Math.max(
         0,
         (v.inventory?.quantity ?? 0) - (v.inventory?.reservedQuantity ?? 0),
@@ -2031,7 +2191,7 @@ export class ProductsService {
           lowestRegularPrice = Number(activeVariants[0].regularPrice);
           for (const v of activeVariants) {
             const r = Number(v.regularPrice);
-            const s = v.salePrice !== null ? Number(v.salePrice) : null;
+            const s = resolveEffectiveSalePrice(v);
             prices.push(s !== null ? s : r);
             if (r < lowestRegularPrice) lowestRegularPrice = r;
             if (
@@ -2183,7 +2343,13 @@ export class ProductsService {
           variants: {
             where: { isActive: true },
             take: 1,
-            select: { regularPrice: true, salePrice: true },
+            select: {
+              regularPrice: true,
+              salePrice: true,
+              salePercentage: true,
+              saleStartAt: true,
+              saleEndAt: true,
+            },
           },
         },
       }),
@@ -2203,9 +2369,10 @@ export class ProductsService {
     return {
       products: products.map((p) => {
         const v = p.variants[0];
+        const effectiveSale = v ? resolveEffectiveSalePrice(v) : null;
         const price = v
-          ? v.salePrice !== null
-            ? Number(v.salePrice)
+          ? effectiveSale !== null
+            ? effectiveSale
             : Number(v.regularPrice)
           : 0;
         const img = p.images[0]?.imageUrl || null;
@@ -2247,7 +2414,7 @@ export class ProductsService {
       lowestRegularPrice = Number(activeVariants[0].regularPrice);
       for (const v of activeVariants) {
         const reg = Number(v.regularPrice);
-        const sale = v.salePrice !== null ? Number(v.salePrice) : null;
+        const sale = resolveEffectiveSalePrice(v);
         const effective = sale !== null && sale < reg ? sale : reg;
         prices.push(effective);
 
@@ -2364,6 +2531,9 @@ export class ProductsService {
           sku: true,
           regularPrice: true,
           salePrice: true,
+          salePercentage: true,
+          saleStartAt: true,
+          saleEndAt: true,
           weightGrams: true,
           inventory: {
             select: {
@@ -2384,14 +2554,14 @@ export class ProductsService {
     // 1. Flash Deals: Check if flash-sale collection has curated products, else active sale products
     const flashSaleCollection = this.prisma.collection?.findUnique
       ? await this.prisma.collection.findUnique({
-          where: { slug: 'flash-sale', isActive: true },
-          include: {
-            products: {
-              select: { productId: true },
-              orderBy: [{ isPinned: 'desc' }, { sortOrder: 'asc' }],
-            },
+        where: { slug: 'flash-sale', isActive: true },
+        include: {
+          products: {
+            select: { productId: true },
+            orderBy: [{ isPinned: 'desc' }, { sortOrder: 'asc' }],
           },
-        })
+        },
+      })
       : null;
     const flashPinnedIds =
       flashSaleCollection?.products.map((p) => p.productId) || [];

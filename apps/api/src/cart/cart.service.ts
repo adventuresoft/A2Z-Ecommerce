@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { resolveEffectiveSalePrice } from '../products/sale-pricing.util.js';
 import {
   AddCartItemDto,
   CartClearResponseDto,
@@ -16,7 +17,7 @@ import {
 
 @Injectable()
 export class CartService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   private computeAvailableStock(inventory?: {
     quantity: number;
@@ -30,7 +31,7 @@ export class CartService {
     const v = record.variant;
     const p = v.product;
     const regularPrice = Number(v.regularPrice);
-    const salePrice = v.salePrice != null ? Number(v.salePrice) : null;
+    const salePrice = resolveEffectiveSalePrice(v);
     const effectivePrice =
       salePrice != null && salePrice > 0 && salePrice < regularPrice
         ? salePrice
@@ -43,8 +44,8 @@ export class CartService {
 
     const attrs: string[] = Array.isArray(v.attributes)
       ? v.attributes
-          .map((a: any) => a?.attributeValue?.value)
-          .filter((val: unknown): val is string => typeof val === 'string' && val.length > 0)
+        .map((a: any) => a?.attributeValue?.value)
+        .filter((val: unknown): val is string => typeof val === 'string' && val.length > 0)
       : [];
 
     const imageUrl =

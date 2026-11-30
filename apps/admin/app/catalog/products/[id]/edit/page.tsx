@@ -76,9 +76,9 @@ function EditProductContent({ params }: EditProductPageProps) {
   } | null>(
     justCreated
       ? {
-          type: "success",
-          text: "Product created successfully! You can now upload gallery photos and assign them to variants.",
-        }
+        type: "success",
+        text: "Product created successfully! You can now upload gallery photos and assign them to variants.",
+      }
       : null,
   );
   const [copied, setCopied] = useState(false);
@@ -144,6 +144,9 @@ function EditProductContent({ params }: EditProductPageProps) {
           barcode: v.barcode || "",
           regularPrice: v.regularPrice,
           salePrice: v.salePrice ?? undefined,
+          salePercentage: v.salePercentage ?? null,
+          saleStartAt: v.saleStartAt ?? null,
+          saleEndAt: v.saleEndAt ?? null,
           weightGrams: v.weightGrams ?? undefined,
           imageId: v.imageId || undefined,
           imageUrl: v.imageUrl || undefined,
@@ -204,7 +207,9 @@ function EditProductContent({ params }: EditProductPageProps) {
           sku: v.sku.trim(),
           barcode: v.barcode?.trim() || undefined,
           regularPrice: typeof v.regularPrice === "number" ? v.regularPrice : parseFloat(String(v.regularPrice)),
-          salePrice: v.salePrice ? (typeof v.salePrice === "number" ? v.salePrice : parseFloat(String(v.salePrice))) : undefined,
+          salePercentage: v.salePercentage ? Number(v.salePercentage) : null,
+          saleStartAt: v.saleStartAt || null,
+          saleEndAt: v.saleEndAt || null,
           weightGrams: v.weightGrams ? parseInt(String(v.weightGrams), 10) : undefined,
           imageId: v.imageId || undefined,
           imageUrl: v.imageUrl?.trim() || undefined,
@@ -294,13 +299,12 @@ function EditProductContent({ params }: EditProductPageProps) {
           <div className="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3">
             <div className="d-flex align-items-center gap-2">
               <i
-                className={`bi ${
-                  alert.type === "success"
+                className={`bi ${alert.type === "success"
                     ? "bi-check-circle-fill fs-5"
                     : alert.type === "danger"
                       ? "bi-exclamation-octagon-fill fs-5"
                       : "bi-info-circle-fill fs-5"
-                }`}
+                  }`}
               ></i>
               <div>
                 <span className="fw-semibold">{alert.text}</span>
@@ -412,14 +416,6 @@ function EditProductContent({ params }: EditProductPageProps) {
                 </div>
               </div>
             </div>
-
-            {/* Variant Matrix Generator with Photo Linkage (Option B) */}
-            <VariantMatrixGenerator
-              productTitle={title}
-              galleryImages={galleryImages}
-              variants={variants}
-              onChange={setVariants}
-            />
 
             {/* Dynamic Product Specifications Table */}
             <ProductSpecificationsEditor
@@ -589,6 +585,16 @@ function EditProductContent({ params }: EditProductPageProps) {
                 </button>
               </div>
             </div>
+          </div>
+
+          {/* Full-Width Product Variants & Attributes Section */}
+          <div className="col-12">
+            <VariantMatrixGenerator
+              productTitle={title}
+              galleryImages={galleryImages}
+              variants={variants}
+              onChange={setVariants}
+            />
           </div>
         </div>
       </form>

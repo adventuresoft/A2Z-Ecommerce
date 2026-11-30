@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { ReviewStatus, type Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { resolveEffectiveSalePrice } from '../products/sale-pricing.util.js';
 import type {
   CollectionQueryDto,
   CreateCollectionDto,
@@ -13,7 +14,7 @@ import type {
 
 @Injectable()
 export class CollectionsService implements OnModuleInit {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   async onModuleInit() {
     await this.seedDefaultCollections();
@@ -54,12 +55,12 @@ export class CollectionsService implements OnModuleInit {
       product.images?.[0] ||
       (product.thumbnailUrl
         ? {
-            id: 'thumbnail',
-            imageUrl: product.thumbnailUrl,
-            altText: product.title,
-            isPrimary: true,
-            sortOrder: 0,
-          }
+          id: 'thumbnail',
+          imageUrl: product.thumbnailUrl,
+          altText: product.title,
+          isPrimary: true,
+          sortOrder: 0,
+        }
         : null);
 
     const activeVariants = (product.variants || []).filter(
@@ -74,7 +75,7 @@ export class CollectionsService implements OnModuleInit {
       lowestRegularPrice = Number(activeVariants[0].regularPrice);
       for (const v of activeVariants) {
         const reg = Number(v.regularPrice);
-        const sale = v.salePrice !== null && v.salePrice !== undefined ? Number(v.salePrice) : null;
+        const sale = resolveEffectiveSalePrice(v);
         const effective = sale !== null && sale < reg ? sale : reg;
         prices.push(effective);
 
@@ -119,11 +120,11 @@ export class CollectionsService implements OnModuleInit {
     const rating =
       reviewsCount > 0
         ? Number(
-            (
-              reviews.reduce((acc: number, r: any) => acc + r.rating, 0) /
-              reviewsCount
-            ).toFixed(1),
-          )
+          (
+            reviews.reduce((acc: number, r: any) => acc + r.rating, 0) /
+            reviewsCount
+          ).toFixed(1),
+        )
         : 4.8;
 
     return {
@@ -135,12 +136,12 @@ export class CollectionsService implements OnModuleInit {
       brand: product.brand,
       primaryImage: primaryImage
         ? {
-            id: primaryImage.id,
-            imageUrl: primaryImage.imageUrl,
-            altText: primaryImage.altText,
-            isPrimary: primaryImage.isPrimary,
-            sortOrder: primaryImage.sortOrder,
-          }
+          id: primaryImage.id,
+          imageUrl: primaryImage.imageUrl,
+          altText: primaryImage.altText,
+          isPrimary: primaryImage.isPrimary,
+          sortOrder: primaryImage.sortOrder,
+        }
         : null,
       regularPrice: lowestRegularPrice,
       salePrice: lowestSalePrice,
@@ -574,22 +575,22 @@ export class CollectionsService implements OnModuleInit {
         endDate: dto.endDate ? new Date(dto.endDate) : undefined,
         categories: categoryIds && categoryIds.length > 0
           ? {
-              create: categoryIds.map((categoryId) => ({ categoryId })),
-            }
+            create: categoryIds.map((categoryId) => ({ categoryId })),
+          }
           : undefined,
         tags: tagIds && tagIds.length > 0
           ? {
-              create: tagIds.map((tagId) => ({ tagId })),
-            }
+            create: tagIds.map((tagId) => ({ tagId })),
+          }
           : undefined,
         products: productIds && productIds.length > 0
           ? {
-              create: productIds.map((productId, index) => ({
-                productId,
-                sortOrder: index,
-                isPinned: true,
-              })),
-            }
+            create: productIds.map((productId, index) => ({
+              productId,
+              sortOrder: index,
+              isPinned: true,
+            })),
+          }
           : undefined,
       },
       include: {

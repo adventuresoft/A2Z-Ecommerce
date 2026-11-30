@@ -80,16 +80,16 @@ export default function HomePage() {
       {/* 2. Circular Category Strip */}
       <CategoryPills categories={categories || undefined} />
 
-      {/* 2.5. Dynamic Home Page Collections (Show on Home Page = ON, using default / collection-1 / collection-2 templates) */}
+      {/* 3. Promotional 3-Card Banner Grid with Motion Scale */}
+      <PromoGrid />
+
+      {/* 3.5. Dynamic Home Page Collections (Show on Home Page = ON, using default / collection-1 / collection-2 templates) */}
       <HomeCollectionSliderSection
         collections={homeCollections}
         onAddToCart={addToCart}
         onToggleWishlist={toggleWishlist}
         wishlistIds={wishlistIds}
       />
-
-      {/* 3. Promotional 3-Card Banner Grid with Motion Scale */}
-      <PromoGrid />
 
       {/* 4. Trending Showcase: Best Sellers & Top Viewed Products (auto-hides when empty) */}
       <BestSellersTopViewSection
