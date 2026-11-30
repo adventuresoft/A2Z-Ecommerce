@@ -20,12 +20,10 @@ import {
   Loader2,
   MessageSquare,
   Briefcase,
-  Check,
 } from "lucide-react";
 import { formatBDT } from "../../data/mock-catalog";
 import { useAuth } from "../../context/AuthContext";
 import { apiClient } from "../../lib/api-client";
-import { fetchCategoryTree } from "../../lib/categories";
 
 interface HeaderProps {
   cartCount: number;
@@ -71,8 +69,6 @@ export function Header({
     categories: [],
   });
   const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
-  const [selectedCategory, setSelectedCategory] = useState("All Categories");
-  const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -120,29 +116,11 @@ export function Header({
     }
   };
 
-  const [categoriesList, setCategoriesList] = useState<string[]>([
-    "All Categories",
-    "Electronics",
-    "Fashion & Apparel",
-    "Home & Living",
-    "Health & Beauty",
-    "Sports & Outdoors",
-  ]);
-
-  useEffect(() => {
-    fetchCategoryTree().then((tree) => {
-      if (tree && tree.length > 0) {
-        setCategoriesList(["All Categories", ...tree.map((c) => c.name)]);
-      }
-    });
-  }, []);
-
   // Close search suggestions & account dropdown on click outside or Escape key
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
         setShowSuggestions(false);
-        setIsCategoryDropdownOpen(false);
       }
       if (accountRef.current && !accountRef.current.contains(event.target as Node)) {
         setIsAccountDropdownOpen(false);
@@ -151,7 +129,6 @@ export function Header({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setShowSuggestions(false);
-        setIsCategoryDropdownOpen(false);
         setIsAccountDropdownOpen(false);
       }
     }
@@ -203,65 +180,9 @@ export function Header({
           </Link>
         </div>
 
-        {/* Material Search Bar with Category Filter & Live Autocomplete */}
+        {/* Material Search Bar with Live Autocomplete */}
         <div ref={searchRef} className="hidden md:flex flex-1 max-w-2xl relative mx-2">
           <div className="w-full h-11 flex items-center bg-slate-100/80 hover:bg-slate-100 rounded-xl border border-slate-200/90 focus-within:bg-white focus-within:border-blue-600 focus-within:ring-4 focus-within:ring-blue-600/10 focus-within:shadow-sm transition-all">
-            {/* Category Dropdown Selector */}
-            <div className="relative h-full flex items-center shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsCategoryDropdownOpen(!isCategoryDropdownOpen)}
-                aria-expanded={isCategoryDropdownOpen}
-                aria-haspopup="listbox"
-                aria-label="Select search category filter"
-                className="h-full pl-3.5 pr-2.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-950 cursor-pointer select-none whitespace-nowrap rounded-l-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
-              >
-                <span className="max-w-[125px] truncate">{selectedCategory}</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 ${
-                    isCategoryDropdownOpen ? "rotate-180 text-blue-600" : ""
-                  }`}
-                  aria-hidden="true"
-                />
-              </button>
-
-              <div className="h-5 w-px bg-slate-300/80 shrink-0" aria-hidden="true" />
-
-              {isCategoryDropdownOpen && (
-                <div
-                  role="listbox"
-                  aria-label="Search categories"
-                  className="absolute top-full left-0 mt-2 w-56 bg-white border border-slate-200/90 rounded-2xl shadow-xl py-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
-                >
-                  {categoriesList.map((cat) => {
-                    const isSelected = selectedCategory === cat;
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        onClick={() => {
-                          setSelectedCategory(cat);
-                          setIsCategoryDropdownOpen(false);
-                        }}
-                        className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between transition-colors cursor-pointer ${
-                          isSelected
-                            ? "text-blue-600 font-semibold bg-blue-50/70"
-                            : "text-slate-700 font-medium hover:bg-slate-50"
-                        }`}
-                      >
-                        <span className="truncate">{cat}</span>
-                        {isSelected && (
-                          <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" aria-hidden="true" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
             {/* Input Field */}
             <input
               type="search"
@@ -281,7 +202,7 @@ export function Header({
                 }
               }}
               placeholder="Search products, brands, or categories…"
-              className="flex-1 min-w-0 px-3.5 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-hidden bg-transparent"
+              className="flex-1 min-w-0 pl-4 pr-2 py-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-hidden bg-transparent"
             />
 
             {/* Clear Button */}
@@ -296,15 +217,17 @@ export function Header({
               </button>
             )}
 
-            {/* Inset Material Primary Search Button */}
+            {/* Icon-Only Search Submit Button */}
             <button
               type="button"
               onClick={() => handleSearchSubmit()}
-              className="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white h-8 px-4 mr-1.5 rounded-lg transition-colors flex items-center justify-center gap-1.5 font-semibold text-xs cursor-pointer shrink-0 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
+              className="group w-9 h-9 mr-1 rounded-lg bg-blue-600 hover:bg-blue-700 active:scale-95 text-white transition-all duration-150 flex items-center justify-center cursor-pointer shrink-0 shadow-sm shadow-blue-600/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
               aria-label="Submit search"
             >
-              <Search className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden lg:inline">Search</span>
+              <Search
+                className="w-4 h-4 stroke-[2.25] group-hover:scale-105 transition-transform duration-150"
+                aria-hidden="true"
+              />
             </button>
           </div>
 
