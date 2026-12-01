@@ -2,9 +2,14 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { collectionsService, CollectionItem } from "../../../services/collections";
+import {
+  collectionsService,
+  CollectionItem,
+  CollectionDesignTemplate,
+} from "../../../services/collections";
 import { CollectionsTable } from "./components/CollectionsTable";
 import { CollectionDeleteModal } from "./components/CollectionDeleteModal";
+import styles from "./collections.module.css";
 
 export default function CollectionsPage() {
   const [collections, setCollections] = useState<CollectionItem[]>([]);
@@ -19,9 +24,11 @@ export default function CollectionsPage() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [homeFilter, setHomeFilter] = useState("");
+  const [templateFilter, setTemplateFilter] = useState<"" | CollectionDesignTemplate>("");
 
-  // Inline toggle & sort order state
+  // Inline mutation states
   const [togglingHomeId, setTogglingHomeId] = useState<string | null>(null);
+  const [togglingActiveId, setTogglingActiveId] = useState<string | null>(null);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
   // Delete modal state
@@ -53,6 +60,7 @@ export default function CollectionsPage() {
         search: debouncedSearch || undefined,
         isActive: statusFilter === "" ? undefined : statusFilter === "true",
         showOnHomePage: homeFilter === "" ? undefined : homeFilter === "true",
+        designTemplate: templateFilter || undefined,
       });
       setCollections(res.data || []);
       setTotal(res.meta?.total || 0);
@@ -65,7 +73,7 @@ export default function CollectionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, debouncedSearch, statusFilter, homeFilter]);
+  }, [page, limit, debouncedSearch, statusFilter, homeFilter, templateFilter]);
 
   useEffect(() => {
     fetchCollections();
@@ -86,8 +94,8 @@ export default function CollectionsPage() {
       setAlert({
         type: "success",
         text: nextVal
-          ? `"${col.name}" will now be displayed on the storefront Home Page.`
-          : `"${col.name}" was removed from the storefront Home Page.`,
+          ? `"${col.name}" is now shown on the Home Page.`
+          : `"${col.name}" was removed from the Home Page.`,
       });
     } catch (err: any) {
       setAlert({
@@ -96,6 +104,34 @@ export default function CollectionsPage() {
       });
     } finally {
       setTogglingHomeId(null);
+    }
+  };
+
+  const handleToggleActive = async (col: CollectionItem) => {
+    const nextVal = !col.isActive;
+    setTogglingActiveId(col.id);
+    try {
+      await collectionsService.updateCollection(col.id, {
+        isActive: nextVal,
+      });
+      setCollections((prev) =>
+        prev.map((item) =>
+          item.id === col.id ? { ...item, isActive: nextVal } : item
+        )
+      );
+      setAlert({
+        type: "success",
+        text: nextVal
+          ? `"${col.name}" published as Active.`
+          : `"${col.name}" moved to Draft.`,
+      });
+    } catch (err: any) {
+      setAlert({
+        type: "danger",
+        text: err?.message || "Failed to update collection status.",
+      });
+    } finally {
+      setTogglingActiveId(null);
     }
   };
 
@@ -138,7 +174,7 @@ export default function CollectionsPage() {
       await collectionsService.deleteCollection(collectionToDelete.id);
       setAlert({
         type: "success",
-        text: `Collection "${collectionToDelete.name}" deleted successfully.`,
+        text: `Collection "${collectionToDelete.name}" deleted.`,
       });
       setDeleteModalOpen(false);
       setCollectionToDelete(null);
@@ -153,10 +189,23 @@ export default function CollectionsPage() {
     }
   };
 
+  const hasActiveFilters = Boolean(
+    searchTerm || statusFilter || homeFilter || templateFilter
+  );
+
+  const handleResetFilters = () => {
+    setSearchTerm("");
+    setDebouncedSearch("");
+    setStatusFilter("");
+    setHomeFilter("");
+    setTemplateFilter("");
+    setPage(1);
+  };
+
   return (
     <div className="container-fluid p-4">
       {/* Page Header */}
-      <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+      <div className="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-4">
         <div>
           <nav aria-label="breadcrumb">
             <ol className="breadcrumb mb-1 text-muted small">
@@ -170,25 +219,32 @@ export default function CollectionsPage() {
               </li>
             </ol>
           </nav>
-          <h2 className="h4 fw-bold text-dark mb-1">Curated Collections</h2>
-          <p className="text-muted small mb-0">
-            Create and organize campaign landing pages (e.g. Flash Sale, New Arrivals, Best Selling TV) with hybrid rules, countdown timers, and Home Page product sliders.
+          <div className="d-flex align-items-center gap-2.5 flex-wrap">
+            <h1 className="h4 fw-bold text-dark mb-0">Curated Collections</h1>
+            <span
+              className={`${styles.badgePill} ${styles.templatePill} ${styles.tabular}`}
+            >
+              {total} {total === 1 ? "collection" : "collections"}
+            </span>
+          </div>
+          <p className="text-muted small mb-0 mt-1">
+            Organize campaign landing pages with hybrid product rules, schedules, and storefront placement.
           </p>
         </div>
 
         <Link
           href="/catalog/collections/new"
-          className="btn btn-primary d-inline-flex align-items-center gap-2 rounded-3 px-3 py-2 shadow-sm"
+          className="btn btn-primary d-inline-flex align-items-center gap-2 rounded-3 px-3 py-2 fw-medium"
         >
           <i className="bi bi-plus-lg" />
-          <span>New Collection</span>
+          <span>New collection</span>
         </Link>
       </div>
 
       {/* Alert Banner */}
       {alert && (
         <div
-          className={`alert alert-${alert.type} alert-dismissible fade show rounded-3 py-2.5 px-3 mb-4 d-flex align-items-center gap-2`}
+          className={`alert alert-${alert.type} alert-dismissible fade show rounded-3 py-2.5 px-3 mb-3 d-flex align-items-center gap-2`}
           role="alert"
         >
           <i
@@ -208,88 +264,115 @@ export default function CollectionsPage() {
         </div>
       )}
 
-      {/* Filter and Search Bar */}
-      <div className="card border-0 shadow-sm rounded-4 mb-4">
-        <div className="card-body p-3">
+      {/* Unified Toolbar + Table Surface */}
+      <div className={styles.surface}>
+        <div className={styles.toolbar}>
           <div className="row g-2 align-items-center">
-            <div className="col-md-4">
-              <div className="input-group input-group-sm">
-                <span className="input-group-text bg-light border-end-0">
-                  <i className="bi bi-search text-muted" />
-                </span>
+            <div className="col-12 col-lg-4">
+              <div className={styles.searchInputWrap}>
+                <i className={`bi bi-search ${styles.searchIcon}`} aria-hidden="true" />
                 <input
                   type="text"
-                  className="form-control bg-light border-start-0"
+                  className={`form-control ${styles.searchInput}`}
                   placeholder="Search collection name or slug..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
+                  aria-label="Search collections"
                 />
                 {searchTerm && (
                   <button
-                    className="btn btn-light border"
+                    className={styles.searchClear}
                     type="button"
                     onClick={() => setSearchTerm("")}
+                    aria-label="Clear search"
                   >
-                    <i className="bi bi-x" />
+                    <i className="bi bi-x-lg" style={{ fontSize: "0.75rem" }} />
                   </button>
                 )}
               </div>
             </div>
 
-            <div className="col-md-3">
+            <div className="col-6 col-sm-4 col-lg-2">
               <select
-                className="form-select form-select-sm bg-light"
+                className={`form-select ${styles.filterSelect}`}
                 value={statusFilter}
                 onChange={(e) => {
                   setStatusFilter(e.target.value);
                   setPage(1);
                 }}
+                aria-label="Filter by status"
               >
-                <option value="">All Statuses</option>
-                <option value="true">Active Only</option>
-                <option value="false">Draft / Inactive</option>
+                <option value="">All statuses</option>
+                <option value="true">Active only</option>
+                <option value="false">Draft only</option>
               </select>
             </div>
 
-            <div className="col-md-3">
+            <div className="col-6 col-sm-4 col-lg-3">
               <select
-                className="form-select form-select-sm bg-light"
+                className={`form-select ${styles.filterSelect}`}
                 value={homeFilter}
                 onChange={(e) => {
                   setHomeFilter(e.target.value);
                   setPage(1);
                 }}
+                aria-label="Filter by home page visibility"
               >
-                <option value="">All Home Page Visibility</option>
+                <option value="">All placements</option>
                 <option value="true">Shown on Home Page</option>
-                <option value="false">Not on Home Page</option>
+                <option value="false">Hidden from Home Page</option>
               </select>
             </div>
 
-            <div className="col-md-2 text-md-end text-muted small">
-              Total {total} {total === 1 ? "collection" : "collections"}
+            <div className="col-12 col-sm-4 col-lg-3 d-flex align-items-center gap-2">
+              <select
+                className={`form-select ${styles.filterSelect}`}
+                value={templateFilter}
+                onChange={(e) => {
+                  setTemplateFilter(e.target.value as "" | CollectionDesignTemplate);
+                  setPage(1);
+                }}
+                aria-label="Filter by design template"
+              >
+                <option value="">All templates</option>
+                <option value="default">Default</option>
+                <option value="collection-1">Editorial Grid</option>
+                <option value="collection-2">Campaign Split</option>
+              </select>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="btn btn-sm btn-outline-secondary rounded-3 text-nowrap"
+                  style={{ height: 36 }}
+                  title="Reset all filters"
+                >
+                  Reset
+                </button>
+              )}
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Collections Table Card */}
-      <div className="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
         <CollectionsTable
           collections={collections}
           loading={loading}
           onDelete={handleDeletePrompt}
           onToggleHomePage={handleToggleHomePage}
           togglingHomeId={togglingHomeId}
+          onToggleActive={handleToggleActive}
+          togglingActiveId={togglingActiveId}
           onUpdateSortOrder={handleUpdateSortOrder}
           updatingOrderId={updatingOrderId}
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={handleResetFilters}
         />
 
         {/* Pagination Footer */}
         {totalPages > 1 && (
-          <div className="card-footer bg-white border-top py-2.5 px-3 d-flex align-items-center justify-content-between">
-            <div className="text-muted small">
-              Showing page {page} of {totalPages}
+          <div className={`${styles.footer} d-flex align-items-center justify-content-between`}>
+            <div className={`text-muted small ${styles.tabular}`}>
+              Page {page} of {totalPages}
             </div>
             <div className="btn-group btn-group-sm">
               <button

@@ -30,6 +30,7 @@ import {
   PublicHomeCollection,
   mapSummaryToProduct,
 } from "../../lib/curated";
+import { HomeCollectionCountdown } from "./HomeCollectionCountdown";
 
 interface CollectionSectionItemProps {
   collection: PublicHomeCollection;
@@ -72,9 +73,15 @@ function CollectionDefaultSlider({
         {/* Section Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
           <div className="min-w-0">
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              {collection.name}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                {collection.name}
+              </h2>
+              <HomeCollectionCountdown
+                startDate={collection.startDate}
+                endDate={collection.endDate}
+              />
+            </div>
             {collection.description && (
               <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5 max-w-2xl line-clamp-2">
                 {collection.description}
@@ -267,9 +274,15 @@ function CollectionTemplateOne({
                 <span>{collection.badgeText}</span>
               </div>
             )}
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight text-balance">
-              {collection.name}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3.5">
+              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight text-balance">
+                {collection.name}
+              </h2>
+              <HomeCollectionCountdown
+                startDate={collection.startDate}
+                endDate={collection.endDate}
+              />
+            </div>
             {collection.description && (
               <p className="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-2xl">
                 {collection.description}
@@ -548,9 +561,15 @@ function CollectionTemplateTwo({
                 {collection.badgeText}
               </span>
             )}
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              {collection.name}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+              <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                {collection.name}
+              </h2>
+              <HomeCollectionCountdown
+                startDate={collection.startDate}
+                endDate={collection.endDate}
+              />
+            </div>
             {collection.description && (
               <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl">
                 {collection.description}
