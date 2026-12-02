@@ -21,6 +21,8 @@ import {
   LoginDto,
   RefreshTokenDto,
   LogoutDto,
+  UpdateProfileDto,
+  ChangePasswordDto,
   CheckPhoneDto,
   SendOtpDto,
   VerifyOtpDto,
@@ -610,6 +612,74 @@ export class AuthService {
       isActive: user.isActive,
       emailVerifiedAt: user.emailVerifiedAt,
       createdAt: user.createdAt,
+      designation: user.designation ?? null,
+      location: user.location ?? null,
+      divisionId: user.divisionId ?? null,
+      districtId: user.districtId ?? null,
+      thanaId: user.thanaId ?? null,
+      address: user.address ?? null,
+      avatarUrl: user.avatarUrl ?? null,
     };
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    const existing = await this.usersService.findById(userId);
+    if (!existing) {
+      throw new NotFoundException('User profile not found');
+    }
+
+    const data: Record<string, unknown> = {};
+    if (dto.name !== undefined) data.name = dto.name.trim();
+    if (dto.phone !== undefined) data.phone = dto.phone?.trim() || null;
+    if (dto.divisionId !== undefined) data.divisionId = dto.divisionId ?? null;
+    if (dto.districtId !== undefined) data.districtId = dto.districtId ?? null;
+    if (dto.thanaId !== undefined) data.thanaId = dto.thanaId ?? null;
+    if (dto.address !== undefined) data.address = dto.address?.trim() || null;
+    if (dto.location !== undefined) data.location = dto.location?.trim() || null;
+    if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl?.trim() || null;
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data,
+    });
+
+    return this.getProfile(userId);
+  }
+
+  async updateAvatar(userId: string, avatarUrl: string) {
+    const existing = await this.usersService.findById(userId);
+    if (!existing) {
+      throw new NotFoundException('User profile not found');
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { avatarUrl },
+    });
+
+    return { avatarUrl };
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.usersService.findById(userId);
+    if (!user) {
+      throw new NotFoundException('User profile not found');
+    }
+
+    const isMatch = await this.passwordService.verify(
+      user.passwordHash,
+      dto.currentPassword,
+    );
+    if (!isMatch) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+
+    const passwordHash = await this.passwordService.hash(dto.newPassword);
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+
+    return { message: 'Password updated successfully' };
   }
 }

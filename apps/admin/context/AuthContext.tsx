@@ -19,6 +19,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   login: (payload: LoginPayload) => Promise<void>;
   logout: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
   can: (module: AppModule, action: ModuleAction) => boolean;
 }
 
@@ -73,6 +74,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.push('/login');
   }, [router]);
 
+  const refreshProfile = useCallback(async () => {
+    try {
+      const fresh = await getProfileApi();
+      if (fresh) {
+        setUser(fresh);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const can = useCallback(
     (module: AppModule, action: ModuleAction): boolean => {
       return checkPermission(user?.role, module, action);
@@ -88,6 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!user,
         login,
         logout,
+        refreshProfile,
         can,
       }}
     >

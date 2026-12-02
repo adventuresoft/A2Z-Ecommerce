@@ -36,6 +36,7 @@ interface ProductCatalogViewProps {
   title: string;
   subtitle?: string;
   categoryScope?: string;
+  brandScope?: string;
   collectionSlug?: string;
   archiveBadge?: string;
   hasDiscount?: boolean;
@@ -82,6 +83,7 @@ function ProductCatalogViewInner({
   title,
   subtitle,
   categoryScope,
+  brandScope,
   collectionSlug,
   archiveBadge,
   hasDiscount = false,
@@ -194,7 +196,9 @@ function ProductCatalogViewInner({
         params.set("categorySlug", selectedCategory.toLowerCase().replace(/\s+/g, "-"));
       }
 
-      if (selectedBrands.length > 0) {
+      if (brandScope) {
+        params.set("brandSlug", brandScope);
+      } else if (selectedBrands.length > 0) {
         params.set("brandSlug", selectedBrands.join(","));
       }
 
@@ -266,6 +270,14 @@ function ProductCatalogViewInner({
           categoryScope &&
           p.category.toLowerCase().replace(/\s+/g, "-") !== categoryScope.toLowerCase() &&
           p.category.toLowerCase() !== categoryScope.toLowerCase()
+        ) {
+          return false;
+        }
+        if (
+          brandScope &&
+          (!p.brand ||
+            (p.brand.toLowerCase() !== brandScope.toLowerCase() &&
+              p.brand.toLowerCase().replace(/\s+/g, "-") !== brandScope.toLowerCase()))
         ) {
           return false;
         }
@@ -348,6 +360,7 @@ function ProductCatalogViewInner({
     currentPage,
     collectionSlug,
     categoryScope,
+    brandScope,
     selectedCategory,
     selectedBrands,
     selectedAttributeValues,
@@ -456,7 +469,7 @@ function ProductCatalogViewInner({
 
   const activeFiltersCount =
     (selectedCategory !== "All" && !categoryScope ? 1 : 0) +
-    selectedBrands.length +
+    (!brandScope ? selectedBrands.length : 0) +
     selectedAttributeValues.length +
     (minPrice > 0 ? 1 : 0) +
     (maxPrice !== DEFAULT_MAX_PRICE ? 1 : 0) +
@@ -645,7 +658,7 @@ function ProductCatalogViewInner({
           </div>
 
           {/* Brands Filter */}
-          {availableBrands.length > 0 && (
+          {!brandScope && availableBrands.length > 0 && (
             <div>
               <span className="text-xs font-extrabold uppercase text-slate-700 block mb-2">
                 Official Brands
@@ -1037,7 +1050,7 @@ function ProductCatalogViewInner({
                 </span>
               )}
 
-              {selectedBrands.map((b) => {
+              {!brandScope && selectedBrands.map((b) => {
                 const brandObj = availableBrands.find(
                   (brand) =>
                     brand.slug.toLowerCase() === b.toLowerCase() ||
@@ -1449,7 +1462,7 @@ function ProductCatalogViewInner({
             </div>
 
             <div className="space-y-6 flex-1">
-              {availableBrands.length > 0 && (
+              {!brandScope && availableBrands.length > 0 && (
                 <div>
                   <span className="text-xs font-black uppercase text-slate-700 block mb-2">
                     Official Brands
@@ -1761,7 +1774,7 @@ export function ProductCatalogView(props: ProductCatalogViewProps) {
       }
     >
       <ProductCatalogViewInner
-        key={`${props.collectionSlug || ""}:${props.categoryScope || ""}`}
+        key={`${props.collectionSlug || ""}:${props.categoryScope || ""}:${props.brandScope || ""}`}
         {...props}
       />
     </Suspense>

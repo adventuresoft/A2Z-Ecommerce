@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAdminLayout } from "./AdminLayoutContext";
 import { useAuth } from "@/context/AuthContext";
+import { resolveMediaUrl } from "@/services/auth";
 import { navigationConfig, NavItem } from "@/config/navigation";
 import { engagementService, AdminNotification } from "@/services/engagement";
 
@@ -403,16 +404,25 @@ export function AdminNavbar() {
                   height: "30px",
                   fontSize: "0.78rem",
                   background: "var(--az-accent-gradient)",
+                  overflow: "hidden",
                 }}
               >
-                {user?.name
-                  ? user.name
-                      .split(" ")
-                      .map((n) => n[0])
-                      .join("")
-                      .slice(0, 2)
-                      .toUpperCase()
-                  : "AD"}
+                {resolveMediaUrl(user?.avatarUrl) ? (
+                  <img
+                    src={resolveMediaUrl(user?.avatarUrl) as string}
+                    alt={user?.name || "Profile"}
+                    className="w-100 h-100 object-fit-cover"
+                  />
+                ) : user?.name ? (
+                  user.name
+                    .split(" ")
+                    .map((n) => n[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()
+                ) : (
+                  "AD"
+                )}
               </div>
               <div className="d-none d-md-block text-start pe-1" style={{ lineHeight: "1.15" }}>
                 <span className="d-block fw-semibold text-body" style={{ fontSize: "0.78rem" }}>
@@ -446,12 +456,12 @@ export function AdminNavbar() {
                   </span>
                 </div>
                 <Link
-                  href="/system/users"
+                  href="/profile"
                   className="dropdown-item rounded-2 py-2 d-flex align-items-center gap-2"
                   onClick={() => setProfileOpen(false)}
                 >
-                  <i className="bi bi-person-gear text-primary"></i>
-                  <span>Admin Accounts</span>
+                  <i className="bi bi-person-circle text-primary"></i>
+                  <span>Profile</span>
                 </Link>
                 <Link
                   href="/system/settings"

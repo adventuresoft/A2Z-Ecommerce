@@ -130,6 +130,10 @@ export class UsersService {
       department: user.department,
       section: user.section,
       location: user.location,
+      divisionId: user.divisionId ?? null,
+      districtId: user.districtId ?? null,
+      thanaId: user.thanaId ?? null,
+      address: user.address ?? null,
       isActive: user.isActive,
       tokenVersion: user.tokenVersion,
       emailVerifiedAt: user.emailVerifiedAt,
@@ -263,6 +267,10 @@ export class UsersService {
         department: dto.department?.trim() || null,
         section: dto.section?.trim() || null,
         location: dto.location?.trim() || null,
+        divisionId: dto.divisionId ?? null,
+        districtId: dto.districtId ?? null,
+        thanaId: dto.thanaId ?? null,
+        address: dto.address?.trim() || null,
         isActive: dto.isActive !== undefined ? dto.isActive : true,
         emailVerifiedAt: new Date(),
       },
@@ -320,6 +328,10 @@ export class UsersService {
     if (dto.department !== undefined) updateData.department = dto.department?.trim() || null;
     if (dto.section !== undefined) updateData.section = dto.section?.trim() || null;
     if (dto.location !== undefined) updateData.location = dto.location?.trim() || null;
+    if (dto.divisionId !== undefined) updateData.divisionId = dto.divisionId ?? null;
+    if (dto.districtId !== undefined) updateData.districtId = dto.districtId ?? null;
+    if (dto.thanaId !== undefined) updateData.thanaId = dto.thanaId ?? null;
+    if (dto.address !== undefined) updateData.address = dto.address?.trim() || null;
     if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
 
     if (dto.roleId !== undefined) {

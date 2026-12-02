@@ -27,6 +27,27 @@ export class AuthProfileResponseDto extends AuthUserSummaryDto {
 
   @ApiProperty()
   createdAt!: Date;
+
+  @ApiPropertyOptional({ nullable: true })
+  designation?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  location?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  divisionId?: number | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  districtId?: number | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  thanaId?: number | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  address?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  avatarUrl?: string | null;
 }
 
 export class CheckPhoneResponseDto {

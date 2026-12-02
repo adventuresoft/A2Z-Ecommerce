@@ -62,6 +62,23 @@ export class CreateUserDto {
   @IsString()
   location?: string;
 
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional()
+  divisionId?: number | null;
+
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional()
+  districtId?: number | null;
+
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional()
+  thanaId?: number | null;
+
+  @ApiPropertyOptional({ example: 'House 12, Road 5, Dhanmondi' })
+  @IsOptional()
+  @IsString()
+  address?: string | null;
+
   @ApiPropertyOptional({ default: true })
   @IsOptional()
   @IsBoolean()

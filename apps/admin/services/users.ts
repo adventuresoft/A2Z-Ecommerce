@@ -46,6 +46,10 @@ export interface AdminUser {
   department: string | null;
   section: string | null;
   location: string | null;
+  divisionId?: number | null;
+  districtId?: number | null;
+  thanaId?: number | null;
+  address?: string | null;
   isActive: boolean;
   tokenVersion: number;
   emailVerifiedAt: string | null;
@@ -83,6 +87,10 @@ export interface CreateUserPayload {
   department?: string;
   section?: string;
   location?: string;
+  divisionId?: number | null;
+  districtId?: number | null;
+  thanaId?: number | null;
+  address?: string | null;
   isActive?: boolean;
 }
 
@@ -96,6 +104,10 @@ export interface UpdateUserPayload {
   department?: string | null;
   section?: string | null;
   location?: string | null;
+  divisionId?: number | null;
+  districtId?: number | null;
+  thanaId?: number | null;
+  address?: string | null;
   isActive?: boolean;
 }
 
@@ -288,4 +300,28 @@ export async function deletePermission(id: string): Promise<{ success: boolean; 
   return requestApi<{ success: boolean; message: string }>(`/admin/permissions/${id}`, {
     method: 'DELETE',
   });
+}
+
+/* =========================================================================
+   Location Helpers (Divisions, Districts, Thanas)
+   ========================================================================= */
+
+export interface LocationOption {
+  id: number;
+  name: string;
+  bnName?: string | null;
+}
+
+export async function getDivisions(): Promise<LocationOption[]> {
+  return requestApi<LocationOption[]>('/locations/divisions');
+}
+
+export async function getDistricts(divisionId?: number | null): Promise<LocationOption[]> {
+  const qs = divisionId ? `?divisionId=${divisionId}` : '';
+  return requestApi<LocationOption[]>(`/locations/districts${qs}`);
+}
+
+export async function getThanas(districtId?: number | null): Promise<LocationOption[]> {
+  const qs = districtId ? `?districtId=${districtId}` : '';
+  return requestApi<LocationOption[]>(`/locations/thanas${qs}`);
 }

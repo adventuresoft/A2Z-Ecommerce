@@ -2,14 +2,19 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Body,
   Req,
   Res,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
   HttpCode,
   HttpStatus,
+  BadRequestException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import {
@@ -17,7 +22,10 @@ import {
   ApiOperation,
   ApiResponse,
   ApiBearerAuth,
+  ApiConsumes,
+  ApiBody,
 } from '@nestjs/swagger';
+import { createImageUploadOptions } from '../common/uploads/image-upload.js';
 import { AuthService } from './auth.service.js';
 import {
   RegisterDto,
@@ -39,6 +47,8 @@ import {
   AuthTokenPairResponseDto,
   AuthMessageResponseDto,
   AuthProfileResponseDto,
+  UpdateProfileDto,
+  ChangePasswordDto,
 } from './dto/index.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { CurrentUser } from './decorators/current-user.decorator.js';
@@ -299,5 +309,72 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async me(@CurrentUser() user: AccessPayload): Promise<AuthProfileResponseDto> {
     return this.authService.getProfile(user.sub);
+  }
+
+  @Patch('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Update profile details for the authenticated user',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'User profile updated successfully',
+    type: AuthProfileResponseDto,
+  })
+  async updateMe(
+    @CurrentUser() user: AccessPayload,
+    @Body() dto: UpdateProfileDto,
+  ): Promise<AuthProfileResponseDto> {
+    return this.authService.updateProfile(user.sub, dto);
+  }
+
+  @Post('me/avatar')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Upload profile avatar image (JPG, PNG, WEBP, GIF, max 5MB)',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary',
+        },
+      },
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('file', createImageUploadOptions('avatars', 'avatar')),
+  )
+  async uploadMyAvatar(
+    @CurrentUser() user: AccessPayload,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    if (!file) {
+      throw new BadRequestException('Avatar image file is required');
+    }
+    return this.authService.updateAvatar(user.sub, `/uploads/avatars/${file.filename}`);
+  }
+
+  @Patch('me/password')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Change password for the authenticated user',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Password updated successfully',
+    type: AuthMessageResponseDto,
+  })
+  async changeMyPassword(
+    @CurrentUser() user: AccessPayload,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<AuthMessageResponseDto> {
+    return this.authService.changePassword(user.sub, dto);
   }
 }

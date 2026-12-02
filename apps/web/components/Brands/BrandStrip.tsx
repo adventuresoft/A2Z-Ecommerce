@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState, useCallback, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { Swiper, SwiperSlide } from "swiper/react";
 import type { Swiper as SwiperType } from "swiper";
 import { Navigation, Autoplay, A11y } from "swiper/modules";
-import { Award, ChevronLeft, ChevronRight, LayoutGrid, SlidersHorizontal } from "lucide-react";
+import { Award, ChevronLeft, ChevronRight } from "lucide-react";
 import { useSafeReducedMotion } from "../../lib/useSafeReducedMotion";
 
 import "swiper/css";
@@ -50,7 +50,7 @@ function BrandCard({ brand }: { brand: BrandItem }) {
 
   return (
     <Link
-      href={brand.slug ? `/shop?brand=${encodeURIComponent(brand.slug)}` : "/shop"}
+      href={`/brand/${encodeURIComponent(brand.slug)}`}
       className="surface-3d rounded-2xl py-4 px-3.5 h-full min-h-[92px] hover:border-blue-400 hover:-translate-y-1 hover:shadow-lg hover:shadow-blue-500/10 transition-[transform,border-color,box-shadow] duration-200 flex flex-col items-center justify-center text-center cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
     >
       <div className="h-8 w-full flex items-center justify-center">
@@ -80,9 +80,6 @@ function BrandCard({ brand }: { brand: BrandItem }) {
 export function BrandStrip({ brands }: BrandStripProps = {}) {
   const prefersReducedMotion = useSafeReducedMotion();
   const [swiperInstance, setSwiperInstance] = useState<SwiperType | null>(null);
-  const [isBeginning, setIsBeginning] = useState<boolean>(true);
-  const [isEnd, setIsEnd] = useState<boolean>(false);
-  const [showAll, setShowAll] = useState<boolean>(false);
 
   const items: BrandItem[] = useMemo(() => {
     if (brands && brands.length > 0) {
@@ -98,22 +95,16 @@ export function BrandStrip({ brands }: BrandStripProps = {}) {
     return BRANDS;
   }, [brands]);
 
-  const isLoopEnabled = items.length > 7;
-  const isRewindEnabled = !isLoopEnabled && items.length > 1;
-  const shouldAutoplay = !prefersReducedMotion && items.length > 4 && !showAll;
+  // Ensure enough slides for smooth infinite looping across 7-column desktop view
+  const displayBrands: BrandItem[] = useMemo(() => {
+    if (items.length === 0) return [];
+    const minSlidesForLoop = 14;
+    if (items.length >= minSlidesForLoop) return items;
+    const repeats = Math.ceil(minSlidesForLoop / items.length);
+    return Array.from({ length: repeats }, () => items).flat();
+  }, [items]);
 
-  const updateNavState = useCallback(
-    (swiper: SwiperType) => {
-      if (isLoopEnabled || isRewindEnabled) {
-        setIsBeginning(false);
-        setIsEnd(false);
-        return;
-      }
-      setIsBeginning(swiper.isBeginning);
-      setIsEnd(swiper.isEnd);
-    },
-    [isLoopEnabled, isRewindEnabled]
-  );
+  const shouldAutoplay = !prefersReducedMotion && items.length > 1;
 
   if (brands !== undefined && brands.length === 0) {
     return null;
@@ -143,115 +134,69 @@ export function BrandStrip({ brands }: BrandStripProps = {}) {
               <span>Direct Manufacturer Warranty</span>
             </div>
 
-            {!showAll && items.length > 1 && (
+            {items.length > 1 && (
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => swiperInstance?.slidePrev()}
-                  disabled={!isLoopEnabled && !isRewindEnabled && isBeginning}
                   aria-label="Previous partner brands"
-                  className={`w-9 h-9 rounded-full flex items-center justify-center border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                    !isLoopEnabled && !isRewindEnabled && isBeginning
-                      ? "opacity-35 cursor-not-allowed bg-slate-100 text-slate-400 border-slate-200"
-                      : "bg-white text-slate-700 border-slate-200/90 hover:bg-blue-600 hover:text-white hover:border-blue-600 shadow-sm hover:shadow active:scale-95 cursor-pointer"
-                  }`}
+                  className="w-9 h-9 rounded-full flex items-center justify-center border bg-white text-slate-700 border-slate-200/90 hover:bg-blue-600 hover:text-white hover:border-blue-600 shadow-sm hover:shadow active:scale-95 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => swiperInstance?.slideNext()}
-                  disabled={!isLoopEnabled && !isRewindEnabled && isEnd}
                   aria-label="Next partner brands"
-                  className={`w-9 h-9 rounded-full flex items-center justify-center border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                    !isLoopEnabled && !isRewindEnabled && isEnd
-                      ? "opacity-35 cursor-not-allowed bg-slate-100 text-slate-400 border-slate-200"
-                      : "bg-white text-slate-700 border-slate-200/90 hover:bg-blue-600 hover:text-white hover:border-blue-600 shadow-sm hover:shadow active:scale-95 cursor-pointer"
-                  }`}
+                  className="w-9 h-9 rounded-full flex items-center justify-center border bg-white text-slate-700 border-slate-200/90 hover:bg-blue-600 hover:text-white hover:border-blue-600 shadow-sm hover:shadow active:scale-95 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             )}
-
-            {items.length > 4 && (
-              <button
-                type="button"
-                onClick={() => setShowAll((prev) => !prev)}
-                aria-expanded={showAll}
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs sm:text-[13px] font-bold bg-white text-slate-700 border border-slate-200/90 hover:bg-blue-600 hover:text-white hover:border-blue-600 shadow-sm hover:shadow active:scale-95 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 cursor-pointer"
-              >
-                {showAll ? (
-                  <>
-                    <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Slider View</span>
-                  </>
-                ) : (
-                  <>
-                    <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>View All</span>
-                  </>
-                )}
-              </button>
-            )}
           </div>
         </div>
 
-        {/* Expanded Grid View */}
-        {showAll ? (
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-3 py-1">
-            {items.map((brand, idx) => (
-              <BrandCard key={brand.id || `${brand.slug}-${idx}`} brand={brand} />
+        {/* Partner Brands Loop Slider */}
+        <div className="relative -mx-2 px-2">
+          <Swiper
+            modules={[Navigation, Autoplay, A11y]}
+            loop={displayBrands.length > 1}
+            autoplay={
+              shouldAutoplay
+                ? {
+                    delay: 3200,
+                    disableOnInteraction: false,
+                    pauseOnMouseEnter: true,
+                  }
+                : false
+            }
+            speed={500}
+            spaceBetween={12}
+            slidesPerView={2.15}
+            grabCursor={true}
+            watchSlidesProgress={true}
+            breakpoints={{
+              320: { slidesPerView: 2.15, spaceBetween: 10 },
+              480: { slidesPerView: 2.75, spaceBetween: 12 },
+              640: { slidesPerView: 3.6, spaceBetween: 12 },
+              768: { slidesPerView: 4.5, spaceBetween: 14 },
+              1024: { slidesPerView: 6, spaceBetween: 14 },
+              1280: { slidesPerView: 7, spaceBetween: 14 },
+            }}
+            onSwiper={setSwiperInstance}
+            className="!py-2"
+          >
+            {displayBrands.map((brand, idx) => (
+              <SwiperSlide
+                key={`${brand.id || brand.slug}-${idx}`}
+                className="!h-auto"
+              >
+                <BrandCard brand={brand} />
+              </SwiperSlide>
             ))}
-          </div>
-        ) : (
-          /* Partner Brands Swiper Slider */
-          <div className="relative -mx-2 px-2">
-            <Swiper
-              modules={[Navigation, Autoplay, A11y]}
-              loop={isLoopEnabled}
-              rewind={isRewindEnabled}
-              autoplay={
-                shouldAutoplay
-                  ? {
-                      delay: 3200,
-                      disableOnInteraction: false,
-                      pauseOnMouseEnter: true,
-                    }
-                  : false
-              }
-              speed={500}
-              spaceBetween={12}
-              slidesPerView={2.15}
-              grabCursor={true}
-              watchSlidesProgress={true}
-              breakpoints={{
-                320: { slidesPerView: 2.15, spaceBetween: 10 },
-                480: { slidesPerView: 2.75, spaceBetween: 12 },
-                640: { slidesPerView: 3.6, spaceBetween: 12 },
-                768: { slidesPerView: 4.5, spaceBetween: 14 },
-                1024: { slidesPerView: 6, spaceBetween: 14 },
-                1280: { slidesPerView: 7, spaceBetween: 14 },
-              }}
-              onSwiper={(swiper) => {
-                setSwiperInstance(swiper);
-                updateNavState(swiper);
-              }}
-              onSlideChange={updateNavState}
-              onResize={updateNavState}
-              className="!py-2"
-            >
-              {items.map((brand, idx) => (
-                <SwiperSlide
-                  key={brand.id || `${brand.slug}-${idx}`}
-                  className="!h-auto"
-                >
-                  <BrandCard brand={brand} />
-                </SwiperSlide>
-              ))}
-            </Swiper>
-          </div>
-        )}
+          </Swiper>
+        </div>
       </div>
     </section>
   );

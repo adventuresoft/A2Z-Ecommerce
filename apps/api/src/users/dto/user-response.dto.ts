@@ -55,6 +55,18 @@ export class UserResponseDto {
   @ApiPropertyOptional()
   location?: string | null;
 
+  @ApiPropertyOptional()
+  divisionId?: number | null;
+
+  @ApiPropertyOptional()
+  districtId?: number | null;
+
+  @ApiPropertyOptional()
+  thanaId?: number | null;
+
+  @ApiPropertyOptional()
+  address?: string | null;
+
   @ApiProperty()
   isActive!: boolean;
 

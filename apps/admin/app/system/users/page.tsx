@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
+import Select, { StylesConfig } from "react-select";
 import {
   AdminUser,
   RoleDefinition,
@@ -19,7 +20,113 @@ import {
   createPermission,
   updatePermission,
   deletePermission,
+  LocationOption,
+  getDivisions,
+  getDistricts,
+  getThanas,
 } from "../../../services/users";
+
+type SelectOption = { value: string; label: string };
+
+const locationSelectStyles: StylesConfig<SelectOption, false> = {
+  menuPortal: (base) => ({ ...base, zIndex: 1060 }),
+  control: (base, state) => ({
+    ...base,
+    minHeight: "40px",
+    borderRadius: "0.5rem",
+    backgroundColor: state.isDisabled ? "#f8fafc" : "#ffffff",
+    borderColor: state.isFocused ? "#0d6efd" : "#cbd5e1",
+    boxShadow: state.isFocused ? "0 0 0 3px rgba(13, 110, 253, 0.14)" : "none",
+    transition: "border-color 0.15s ease, box-shadow 0.15s ease",
+    cursor: state.isDisabled ? "not-allowed" : "pointer",
+    "&:hover": {
+      borderColor: state.isFocused ? "#0d6efd" : "#94a3b8",
+    },
+  }),
+  valueContainer: (base) => ({
+    ...base,
+    padding: "2px 10px",
+    fontSize: "0.875rem",
+  }),
+  input: (base) => ({
+    ...base,
+    margin: 0,
+    padding: 0,
+    color: "#0f172a",
+  }),
+  singleValue: (base, state) => ({
+    ...base,
+    color: state.isDisabled ? "#64748b" : "#0f172a",
+    fontWeight: 500,
+  }),
+  placeholder: (base) => ({
+    ...base,
+    color: "#94a3b8",
+    fontWeight: 400,
+  }),
+  indicatorSeparator: () => ({
+    display: "none",
+  }),
+  dropdownIndicator: (base, state) => ({
+    ...base,
+    padding: "6px 8px",
+    color: state.isFocused ? "#0d6efd" : "#64748b",
+    transition: "color 0.15s ease, transform 0.15s ease",
+    transform: state.selectProps.menuIsOpen ? "rotate(180deg)" : "rotate(0deg)",
+    "&:hover": {
+      color: "#0f172a",
+    },
+  }),
+  clearIndicator: (base) => ({
+    ...base,
+    padding: "6px 4px",
+    color: "#94a3b8",
+    "&:hover": {
+      color: "#dc3545",
+    },
+  }),
+  menu: (base) => ({
+    ...base,
+    marginTop: "6px",
+    borderRadius: "0.625rem",
+    border: "1px solid #e2e8f0",
+    backgroundColor: "#ffffff",
+    boxShadow: "0 12px 28px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -4px rgba(15, 23, 42, 0.06)",
+    overflow: "hidden",
+  }),
+  menuList: (base) => ({
+    ...base,
+    padding: "4px",
+    maxHeight: "220px",
+  }),
+  option: (base, state) => ({
+    ...base,
+    borderRadius: "0.375rem",
+    fontSize: "0.875rem",
+    padding: "8px 12px",
+    cursor: "pointer",
+    fontWeight: state.isSelected ? 600 : 500,
+    backgroundColor: state.isSelected
+      ? "#0d6efd"
+      : state.isFocused
+        ? "#eff6ff"
+        : "transparent",
+    color: state.isSelected
+      ? "#ffffff"
+      : state.isFocused
+        ? "#1e40af"
+        : "#1e293b",
+    "&:active": {
+      backgroundColor: state.isSelected ? "#0d6efd" : "#dbeafe",
+    },
+  }),
+  noOptionsMessage: (base) => ({
+    ...base,
+    fontSize: "0.8125rem",
+    color: "#64748b",
+    padding: "10px 12px",
+  }),
+};
 
 type ActiveTab = "users" | "roles" | "permissions";
 type RoleViewMode = "list" | "create" | "edit";
@@ -88,9 +195,44 @@ export default function AdminUsersManagementPage() {
     roleId: "",
     designation: "",
     location: "",
+    divisionId: "" as string,
+    districtId: "" as string,
+    thanaId: "" as string,
+    address: "",
     isActive: true,
   });
   const [userFormSubmitting, setUserFormSubmitting] = useState(false);
+
+  // Cascading Bangladesh location options for Employee Address
+  const [divisions, setDivisions] = useState<LocationOption[]>([]);
+  const [districts, setDistricts] = useState<LocationOption[]>([]);
+  const [thanas, setThanas] = useState<LocationOption[]>([]);
+
+  useEffect(() => {
+    getDivisions()
+      .then((res) => setDivisions(Array.isArray(res) ? res : []))
+      .catch(() => setDivisions([]));
+  }, []);
+
+  useEffect(() => {
+    if (!userForm.divisionId) {
+      setDistricts([]);
+      return;
+    }
+    getDistricts(Number(userForm.divisionId))
+      .then((res) => setDistricts(Array.isArray(res) ? res : []))
+      .catch(() => setDistricts([]));
+  }, [userForm.divisionId]);
+
+  useEffect(() => {
+    if (!userForm.districtId) {
+      setThanas([]);
+      return;
+    }
+    getThanas(Number(userForm.districtId))
+      .then((res) => setThanas(Array.isArray(res) ? res : []))
+      .catch(() => setThanas([]));
+  }, [userForm.districtId]);
 
   /* =========================================================================
      TAB 2: ROLE DEFINITIONS & ABILITY MATRIX STATE
@@ -204,16 +346,30 @@ export default function AdminUsersManagementPage() {
   /* =========================================================================
      USER ACTIONS
      ========================================================================= */
+  const inferSystemRoleFromDefinition = (roleDef?: RoleDefinition | null): UserRole => {
+    if (!roleDef) return "ADMIN";
+    const key = `${roleDef.slug} ${roleDef.name}`.toLowerCase();
+    if (key.includes("super")) return "SUPER_ADMIN";
+    if (key.includes("shop") || key.includes("manager")) return "SHOP_MANAGER";
+    if (key.includes("customer")) return "CUSTOMER";
+    return "ADMIN";
+  };
+
   const handleOpenAddUser = () => {
+    const defaultRole = roles.find((r) => r.slug === "admin") || roles[0];
     setUserForm({
       name: "",
       email: "",
       password: "",
       phone: "",
-      role: "ADMIN",
-      roleId: roles.find((r) => r.slug === "admin")?.id || "",
+      role: inferSystemRoleFromDefinition(defaultRole),
+      roleId: defaultRole?.id || "",
       designation: "",
-      location: "Dhaka (District) - District: Dhaka",
+      location: "",
+      divisionId: "",
+      districtId: "",
+      thanaId: "",
+      address: "",
       isActive: true,
     });
     setEditingUser(null);
@@ -230,6 +386,10 @@ export default function AdminUsersManagementPage() {
       roleId: user.roleId || "",
       designation: user.designation || "",
       location: user.location || "",
+      divisionId: user.divisionId ? String(user.divisionId) : "",
+      districtId: user.districtId ? String(user.districtId) : "",
+      thanaId: user.thanaId ? String(user.thanaId) : "",
+      address: user.address || "",
       isActive: user.isActive,
     });
     setEditingUser(user);
@@ -240,15 +400,32 @@ export default function AdminUsersManagementPage() {
     e.preventDefault();
     setUserFormSubmitting(true);
     try {
+      const divName = divisions.find((d) => String(d.id) === userForm.divisionId)?.name;
+      const distName = districts.find((d) => String(d.id) === userForm.districtId)?.name;
+      const thanaName = thanas.find((t) => String(t.id) === userForm.thanaId)?.name;
+      const formattedLocation =
+        [userForm.address.trim(), thanaName, distName, divName].filter(Boolean).join(", ") ||
+        userForm.location ||
+        null;
+
+      const selectedRoleDef = roles.find((r) => r.id === userForm.roleId);
+      const mappedRole = selectedRoleDef
+        ? inferSystemRoleFromDefinition(selectedRoleDef)
+        : userForm.role;
+
       if (editingUser) {
         await updateUser(editingUser.id, {
           name: userForm.name,
           phone: userForm.phone || undefined,
           password: userForm.password ? userForm.password : undefined,
-          role: userForm.role,
+          role: mappedRole,
           roleId: userForm.roleId || null,
           designation: userForm.designation?.trim() || null,
-          location: userForm.location || null,
+          location: formattedLocation,
+          divisionId: userForm.divisionId ? Number(userForm.divisionId) : null,
+          districtId: userForm.districtId ? Number(userForm.districtId) : null,
+          thanaId: userForm.thanaId ? Number(userForm.thanaId) : null,
+          address: userForm.address.trim() || null,
           isActive: userForm.isActive,
         });
         setAlert({ type: "success", text: `User ${userForm.name} updated successfully` });
@@ -258,10 +435,14 @@ export default function AdminUsersManagementPage() {
           email: userForm.email,
           password: userForm.password,
           phone: userForm.phone || undefined,
-          role: userForm.role,
+          role: mappedRole,
           roleId: userForm.roleId || undefined,
           designation: userForm.designation?.trim() || undefined,
-          location: userForm.location || undefined,
+          location: formattedLocation || undefined,
+          divisionId: userForm.divisionId ? Number(userForm.divisionId) : null,
+          districtId: userForm.districtId ? Number(userForm.districtId) : null,
+          thanaId: userForm.thanaId ? Number(userForm.thanaId) : null,
+          address: userForm.address.trim() || null,
           isActive: userForm.isActive,
         });
         setAlert({ type: "success", text: `User ${userForm.name} created successfully` });
@@ -1711,28 +1892,22 @@ export default function AdminUsersManagementPage() {
                     </div>
 
                     <div className="col-md-6">
-                      <label className="form-label small fw-bold">System Role *</label>
-                      <select
-                        className="form-select"
-                        value={userForm.role}
-                        onChange={(e) => setUserForm({ ...userForm, role: e.target.value as UserRole })}
-                        required
-                      >
-                        <option value="SUPER_ADMIN">SUPER_ADMIN (Full Root Access)</option>
-                        <option value="ADMIN">ADMIN (Operations Administrator)</option>
-                        <option value="SHOP_MANAGER">SHOP_MANAGER (Catalog & Orders)</option>
-                        <option value="CUSTOMER">CUSTOMER (Storefront)</option>
-                      </select>
-                    </div>
-
-                    <div className="col-md-6">
-                      <label className="form-label small fw-bold">Security Role Definition</label>
+                      <label className="form-label small fw-bold">Role *</label>
                       <select
                         className="form-select"
                         value={userForm.roleId}
-                        onChange={(e) => setUserForm({ ...userForm, roleId: e.target.value })}
+                        onChange={(e) => {
+                          const nextRoleId = e.target.value;
+                          const matched = roles.find((r) => r.id === nextRoleId);
+                          setUserForm({
+                            ...userForm,
+                            roleId: nextRoleId,
+                            role: inferSystemRoleFromDefinition(matched),
+                          });
+                        }}
+                        required
                       >
-                        <option value="">Default (Direct System Role)</option>
+                        <option value="">Select Role</option>
                         {roles.map((r) => (
                           <option key={r.id} value={r.id}>
                             {r.name} ({r.permissionCount} permissions)
@@ -1752,14 +1927,100 @@ export default function AdminUsersManagementPage() {
                       />
                     </div>
 
-                    <div className="col-md-6">
-                      <label className="form-label small fw-bold">Location / Area</label>
+                    <div className="col-md-4">
+                      <label className="form-label small fw-bold text-secondary">Division</label>
+                      <Select<SelectOption>
+                        instanceId="employee-division-select"
+                        isSearchable
+                        isClearable
+                        placeholder="Search Division..."
+                        options={divisions.map((div) => ({
+                          value: String(div.id),
+                          label: div.name,
+                        }))}
+                        value={
+                          divisions
+                            .map((div) => ({ value: String(div.id), label: div.name }))
+                            .find((opt) => opt.value === userForm.divisionId) || null
+                        }
+                        onChange={(selected) =>
+                          setUserForm({
+                            ...userForm,
+                            divisionId: selected ? selected.value : "",
+                            districtId: "",
+                            thanaId: "",
+                          })
+                        }
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                        styles={locationSelectStyles}
+                      />
+                    </div>
+
+                    <div className="col-md-4">
+                      <label className="form-label small fw-bold text-secondary">District</label>
+                      <Select<SelectOption>
+                        instanceId="employee-district-select"
+                        isSearchable
+                        isClearable
+                        isDisabled={!userForm.divisionId}
+                        placeholder={userForm.divisionId ? "Search District..." : "Select Division first"}
+                        options={districts.map((dist) => ({
+                          value: String(dist.id),
+                          label: dist.name,
+                        }))}
+                        value={
+                          districts
+                            .map((dist) => ({ value: String(dist.id), label: dist.name }))
+                            .find((opt) => opt.value === userForm.districtId) || null
+                        }
+                        onChange={(selected) =>
+                          setUserForm({
+                            ...userForm,
+                            districtId: selected ? selected.value : "",
+                            thanaId: "",
+                          })
+                        }
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                        styles={locationSelectStyles}
+                      />
+                    </div>
+
+                    <div className="col-md-4">
+                      <label className="form-label small fw-bold text-secondary">Thana</label>
+                      <Select<SelectOption>
+                        instanceId="employee-thana-select"
+                        isSearchable
+                        isClearable
+                        isDisabled={!userForm.districtId}
+                        placeholder={userForm.districtId ? "Search Thana..." : "Select District first"}
+                        options={thanas.map((thana) => ({
+                          value: String(thana.id),
+                          label: thana.name,
+                        }))}
+                        value={
+                          thanas
+                            .map((thana) => ({ value: String(thana.id), label: thana.name }))
+                            .find((opt) => opt.value === userForm.thanaId) || null
+                        }
+                        onChange={(selected) =>
+                          setUserForm({
+                            ...userForm,
+                            thanaId: selected ? selected.value : "",
+                          })
+                        }
+                        menuPortalTarget={typeof document !== "undefined" ? document.body : null}
+                        styles={locationSelectStyles}
+                      />
+                    </div>
+
+                    <div className="col-12">
+                      <label className="form-label small fw-bold">Address</label>
                       <input
                         type="text"
                         className="form-control"
-                        placeholder="e.g. Dhaka (District) - District: Dhaka"
-                        value={userForm.location}
-                        onChange={(e) => setUserForm({ ...userForm, location: e.target.value })}
+                        placeholder="House, Road, Area / Landmark"
+                        value={userForm.address}
+                        onChange={(e) => setUserForm({ ...userForm, address: e.target.value })}
                       />
                     </div>
 

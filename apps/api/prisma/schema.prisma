@@ -33,6 +33,11 @@ model User {
   department      String?         @db.VarChar(100)
   section         String?         @db.VarChar(100)
   location        String?         @db.VarChar(150)
+  divisionId      Int?
+  districtId      Int?
+  thanaId         Int?
+  address         String?         @db.VarChar(255)
+  avatarUrl       String?         @db.VarChar(500)
   roleId          String?
   roleDefinition  RoleDefinition? @relation(fields: [roleId], references: [id], onDelete: SetNull)
 
