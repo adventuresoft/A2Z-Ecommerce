@@ -45,6 +45,9 @@ function resolveMobileBannerRoute(rawLink?: string | null): string | null {
   if (link === '/flash-sale') {
     return '/search?hasDiscount=true';
   }
+  if (link === '/categories') {
+    return '/(tabs)/categories';
+  }
   if (link === '/shop' || link === '/products' || link === '/new-arrivals') {
     return '/search';
   }
@@ -237,9 +240,10 @@ export function HomeScreen() {
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}
         contentContainerStyle={styles.scrollContent}
       >
-        {/* 1. Dynamic Obsidian Hero Slider (Shared with Web Admin Settings) */}
+        {/* 1. Dynamic Obsidian Hero Slider (Shared with Web Admin Settings, falls back to Web left slides) */}
         <HomeHeroSlider
           banners={heroBanners}
+          isLoading={settingsQ.isLoading}
           onNavigateLink={(rawLink) => {
             const target = resolveMobileBannerRoute(rawLink);
             if (target) {

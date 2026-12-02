@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Hind_Siliguri } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 
 const inter = Inter({
@@ -88,15 +89,13 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${inter.variable} ${hindSiliguri.variable}`}
     >
-      <head>
-        <script
-          dangerouslySetInnerHTML={{ __html: EXTENSION_CLEANUP_SCRIPT }}
-        />
-      </head>
       <body
         suppressHydrationWarning
         className="font-sans antialiased bg-[#F8FAFC] text-[#0F172A] min-h-screen overflow-x-hidden"
       >
+        <Script id="extension-cleanup" strategy="beforeInteractive">
+          {EXTENSION_CLEANUP_SCRIPT}
+        </Script>
         <AuthProvider>
           <StoreProvider>{children}</StoreProvider>
         </AuthProvider>
