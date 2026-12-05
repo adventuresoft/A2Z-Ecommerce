@@ -51,9 +51,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: 'portrait',
   scheme: [envConfig.scheme, 'azecommerce'],
   userInterfaceStyle: 'light',
-  runtimeVersion: {
-    policy: 'appVersion',
-  },
+  runtimeVersion: '1.0.0',
   ios: {
     supportsTablet: false,
     bundleIdentifier: envConfig.iosBundleId,

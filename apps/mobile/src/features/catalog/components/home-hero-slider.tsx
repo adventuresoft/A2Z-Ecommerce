@@ -160,12 +160,6 @@ function HeroSlideCard({
           {banner.title}
         </Text>
 
-        {banner.subtitle ? (
-          <Text style={styles.subtitle} numberOfLines={2}>
-            {banner.subtitle}
-          </Text>
-        ) : null}
-
         <View style={styles.bottomRow}>
           <View style={styles.ctaPill}>
             <Text style={styles.ctaText}>{ctaLabel}</Text>
@@ -370,11 +364,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     lineHeight: 28,
     marginTop: 2,
-  },
-  subtitle: {
-    color: '#E2E8F0',
-    fontSize: 12.5,
-    lineHeight: 18,
   },
   bottomRow: {
     flexDirection: 'row',

@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { azColors } from '@/shared/theme';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { selectActiveCartCount, useCartStore } from '@/features/cart/cart-store';
-import { useWishlistStore } from '@/features/wishlist/wishlist-store';
 
 export const unstable_settings = {
   initialRouteName: 'index',
@@ -15,19 +14,16 @@ export default function TabsLayout() {
   const { t } = useTranslation();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const cartCount = useCartStore((s) => selectActiveCartCount(s, isAuthenticated));
-  const wishlistCount = useWishlistStore((s) =>
-    isAuthenticated ? s.items.length : s.guestProductIds.length,
-  );
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: azColors.primary,
-        tabBarInactiveTintColor: azColors.muted,
+        tabBarActiveTintColor: '#FFFFFF',
+        tabBarInactiveTintColor: 'rgba(255, 255, 255, 0.78)',
         tabBarStyle: {
-          backgroundColor: azColors.surface,
-          borderTopColor: azColors.border,
+          backgroundColor: azColors.primary,
+          borderTopColor: azColors.primaryHover,
           height: 64,
           paddingBottom: 8,
           paddingTop: 6,
@@ -47,7 +43,7 @@ export default function TabsLayout() {
             <MaterialCommunityIcons
               name={focused ? 'home' : 'home-outline'}
               size={size}
-              color={typeof color === 'string' ? color : azColors.muted}
+              color={typeof color === 'string' ? color : '#FFFFFF'}
             />
           ),
         }}
@@ -61,7 +57,7 @@ export default function TabsLayout() {
             <MaterialCommunityIcons
               name={focused ? 'view-grid' : 'view-grid-outline'}
               size={size}
-              color={typeof color === 'string' ? color : azColors.muted}
+              color={typeof color === 'string' ? color : '#FFFFFF'}
             />
           ),
         }}
@@ -77,7 +73,7 @@ export default function TabsLayout() {
             <MaterialCommunityIcons
               name={focused ? 'cart' : 'cart-outline'}
               size={size}
-              color={typeof color === 'string' ? color : azColors.muted}
+              color={typeof color === 'string' ? color : '#FFFFFF'}
             />
           ),
         }}
@@ -85,17 +81,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="wishlist"
         options={{
-          title: t('tabs.wishlist'),
-          tabBarButtonTestID: 'tabs.wishlist',
-          tabBarBadge: wishlistCount > 0 ? (wishlistCount > 99 ? '99+' : wishlistCount) : undefined,
-          tabBarBadgeStyle: { backgroundColor: azColors.primary, color: '#FFFFFF' },
-          tabBarIcon: ({ color, size, focused }) => (
-            <MaterialCommunityIcons
-              name={focused ? 'heart' : 'heart-outline'}
-              size={size}
-              color={typeof color === 'string' ? color : azColors.muted}
-            />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen
@@ -107,7 +93,7 @@ export default function TabsLayout() {
             <MaterialCommunityIcons
               name={focused ? 'account-circle' : 'account-circle-outline'}
               size={size}
-              color={typeof color === 'string' ? color : azColors.muted}
+              color={typeof color === 'string' ? color : '#FFFFFF'}
             />
           ),
         }}
