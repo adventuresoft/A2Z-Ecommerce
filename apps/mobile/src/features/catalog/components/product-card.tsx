@@ -1,5 +1,5 @@
-import React, { memo, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { Surface, Text } from 'react-native-paper';
 import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -7,6 +7,10 @@ import { resolveMediaUrl } from '@repo/api-client';
 import { env } from '@/shared/config/env';
 import { azColors, radius, spacing } from '@/shared/theme';
 import { PriceText } from '@/shared/components/price-text';
+import { useAuthStore } from '@/features/auth/auth-store';
+import { useCartStore } from '@/features/cart/cart-store';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export interface ProductCardModel {
   id: string;
@@ -39,6 +43,34 @@ export const ProductCard = memo(function ProductCard({
   onQuickAdd,
   testIDPrefix = 'catalog.productCard',
 }: ProductCardProps) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isInCart = useCartStore((s) =>
+    (isAuthenticated ? s.serverItems : s.guestItems).some(
+      (item) => item.productId === product.id,
+    ),
+  );
+
+  const btnScale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (isInCart) {
+      Animated.sequence([
+        Animated.spring(btnScale, {
+          toValue: 1.18,
+          useNativeDriver: true,
+          speed: 28,
+          bounciness: 10,
+        }),
+        Animated.spring(btnScale, {
+          toValue: 1,
+          useNativeDriver: true,
+          speed: 24,
+          bounciness: 8,
+        }),
+      ]).start();
+    }
+  }, [btnScale, isInCart]);
+
   const thumbUri = resolveMediaUrl(product.imageUrl, env.API_ORIGIN, 'thumb');
   const originalUri = resolveMediaUrl(product.imageUrl, env.API_ORIGIN, 'original');
   const [useOriginalFallback, setUseOriginalFallback] = useState(false);
@@ -124,24 +156,51 @@ export const ProductCard = memo(function ProductCard({
               <View />
             )}
 
-            <Pressable
+            <AnimatedPressable
               testID={`${testIDPrefix}.${product.slug}.quickAdd`}
               disabled={!product.inStock}
               onPress={() => onQuickAdd(product)}
+              onPressIn={() => {
+                Animated.spring(btnScale, {
+                  toValue: 0.9,
+                  useNativeDriver: true,
+                  speed: 32,
+                }).start();
+              }}
+              onPressOut={() => {
+                Animated.spring(btnScale, {
+                  toValue: 1,
+                  useNativeDriver: true,
+                  speed: 28,
+                }).start();
+              }}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel={`Add ${product.title} to cart`}
+              accessibilityState={{ selected: isInCart }}
+              accessibilityLabel={
+                isInCart
+                  ? `${product.title} added to cart`
+                  : `Add ${product.title} to cart`
+              }
               style={[
                 styles.quickAddBtn,
+                isInCart && styles.quickAddAdded,
                 !product.inStock && styles.quickAddDisabled,
+                { transform: [{ scale: btnScale }] },
               ]}
             >
               <MaterialCommunityIcons
-                name={product.variantsCount && product.variantsCount > 1 ? 'tune-variant' : 'plus'}
+                name={
+                  isInCart
+                    ? 'check'
+                    : product.variantsCount && product.variantsCount > 1
+                      ? 'tune-variant'
+                      : 'plus'
+                }
                 size={18}
                 color="#FFFFFF"
               />
-            </Pressable>
+            </AnimatedPressable>
           </View>
         </View>
       </Pressable>
@@ -229,6 +288,9 @@ const styles = StyleSheet.create({
     backgroundColor: azColors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  quickAddAdded: {
+    backgroundColor: azColors.accent,
   },
   quickAddDisabled: {
     backgroundColor: azColors.disabled,
