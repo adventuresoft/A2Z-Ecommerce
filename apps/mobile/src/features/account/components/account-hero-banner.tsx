@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   heroCard: {
-    backgroundColor: '#2563EB',
+    backgroundColor: azColors.primary,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.lg,
     borderBottomLeftRadius: radius.lg,

@@ -12,7 +12,7 @@ import {
 import { mmkvStateStorage } from '@/shared/storage/mmkv';
 import { analytics } from '@/shared/analytics';
 import { useAuthStore } from '../auth/auth-store';
-import { registerPostLoginHook } from '../auth/auth-service';
+import { registerPostLoginHook, registerPreLogoutHook } from '../auth/auth-service';
 
 export interface WishlistState {
   guestProductIds: string[];
@@ -49,11 +49,18 @@ export const useWishlistStore = create<WishlistState>()(
           const nextIds = currentlySaved
             ? get().guestProductIds.filter((id) => id !== productId)
             : [productId, ...get().guestProductIds];
-          set({ guestProductIds: nextIds });
+          set({
+            guestProductIds: nextIds,
+            items: currentlySaved
+              ? get().items.filter((i) => i.productId !== productId)
+              : get().items,
+          });
           if (nextIds.length > 0) {
             try {
               const res = await wishlistControllerGetGuestWishlistItems({ productIds: nextIds });
-              set({ items: res.data });
+              if (Array.isArray(res.data)) {
+                set({ items: res.data });
+              }
             } catch {
               // Keep optimistic guest IDs offline
             }
@@ -84,7 +91,7 @@ export const useWishlistStore = create<WishlistState>()(
           });
           try {
             const added = await wishlistControllerAddProduct(productId);
-            if (added.status === 200) {
+            if (added.data && added.data.product) {
               set({
                 items: [added.data, ...previousItems.filter((i) => i.productId !== productId)],
               });
@@ -144,12 +151,18 @@ export const useWishlistStore = create<WishlistState>()(
     {
       name: 'az-guest-wishlist',
       storage: createJSONStorage(() => mmkvStateStorage),
-      partialize: (state) => ({ guestProductIds: state.guestProductIds }),
+      partialize: (state) => ({
+        guestProductIds: state.guestProductIds,
+        items: state.items,
+      }),
     },
   ),
 );
 
 registerPostLoginHook(() => useWishlistStore.getState().syncGuestToServer());
+registerPreLogoutHook(() => {
+  useWishlistStore.setState({ items: [] });
+});
 
 // Hydrate wishlist items once auth session hydration completes
 useAuthStore.subscribe((state, prevState) => {

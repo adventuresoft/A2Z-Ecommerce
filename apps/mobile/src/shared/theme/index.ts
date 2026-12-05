@@ -25,7 +25,7 @@ export const azColors = {
   primarySoft: '#EFF6FF',
   navy: '#0F172A',
   navyDark: '#070D19',
-  accent: '#EA580C',
+  accent: '#F97316',
   accentText: '#C2410C', // WCAG AA safe >= 4.5:1 on white
   accentSoft: '#FFF7ED',
   page: '#F8FAFC',

@@ -11,6 +11,7 @@ import { env } from '@/shared/config/env';
 import { azColors, radius, spacing } from '@/shared/theme';
 import { PriceText } from '@/shared/components/price-text';
 import { EmptyState } from '@/shared/components/empty-state';
+import { ProductGridSkeleton } from '@/shared/components/skeleton';
 import { useCartStore } from '@/features/cart/cart-store';
 import { useWishlistStore } from '../wishlist-store';
 
@@ -215,7 +216,9 @@ export function WishlistScreen() {
         <Appbar.Content title={t('wishlist.title')} />
       </Appbar.Header>
 
-      {visibleItems.length === 0 && !isLoading ? (
+      {isLoading && visibleItems.length === 0 ? (
+        <ProductGridSkeleton count={4} />
+      ) : visibleItems.length === 0 ? (
         <EmptyState
           icon="heart-outline"
           title={t('wishlist.emptyTitle')}

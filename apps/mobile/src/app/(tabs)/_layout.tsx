@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { azColors } from '@/shared/theme';
+import { FloatingTabBar } from '@/shared/components/floating-tab-bar';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { selectActiveCartCount, useCartStore } from '@/features/cart/cart-store';
 
@@ -17,21 +18,11 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: '#FFFFFF',
-        tabBarInactiveTintColor: 'rgba(255, 255, 255, 0.78)',
-        tabBarStyle: {
-          backgroundColor: azColors.primary,
-          borderTopColor: azColors.primaryHover,
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 6,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-        },
+        tabBarActiveTintColor: azColors.primary,
+        tabBarInactiveTintColor: azColors.muted,
       }}
     >
       <Tabs.Screen
@@ -76,12 +67,6 @@ export default function TabsLayout() {
               color={typeof color === 'string' ? color : '#FFFFFF'}
             />
           ),
-        }}
-      />
-      <Tabs.Screen
-        name="wishlist"
-        options={{
-          href: null,
         }}
       />
       <Tabs.Screen

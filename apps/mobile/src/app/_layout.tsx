@@ -123,6 +123,7 @@ export default function RootLayout() {
                 <Stack.Screen name="orders/[id]" />
                 <Stack.Screen name="track/[trackingNumber]" />
                 <Stack.Screen name="notifications/index" />
+                <Stack.Screen name="wishlist/index" />
               </Stack>
             </PersistQueryClientProvider>
           </ErrorBoundary>

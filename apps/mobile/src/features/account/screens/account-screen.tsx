@@ -154,8 +154,8 @@ export function AccountScreen() {
         testID: 'account.wishlistItem',
         label: t('account.wishlist'),
         icon: 'heart-outline',
-        badgeCount: isAuthenticated ? wishlistedIds.size : 0,
-        onPress: () => runProtectedAction(() => router.push('/(tabs)/wishlist' as never)),
+        badgeCount: wishlistedIds.size,
+        onPress: () => router.push('/wishlist' as never),
       },
       {
         id: 'cart',

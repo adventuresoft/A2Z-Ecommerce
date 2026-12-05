@@ -71,6 +71,9 @@ export function resolveSafeInternalRoute(rawUrl: unknown): string | null {
   if (first === 'notifications') {
     return '/notifications';
   }
+  if (first === 'wishlist') {
+    return '/wishlist';
+  }
   if (first === 'checkout' && second === 'payment-callback') {
     const params = new URLSearchParams(search);
     const invoice = params.get('invoice_number');

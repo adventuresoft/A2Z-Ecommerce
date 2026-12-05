@@ -17,7 +17,7 @@ import {
 } from '@repo/api-client';
 import { env } from '@/shared/config/env';
 import { STALE_TIMES } from '@/shared/api/query-client';
-import { azColors, spacing } from '@/shared/theme';
+import { azColors, radius, spacing } from '@/shared/theme';
 import { ProductGridSkeleton } from '@/shared/components/skeleton';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { useCartStore } from '@/features/cart/cart-store';
@@ -212,7 +212,7 @@ export function HomeScreen() {
     [router],
   );
   const handlePressWishlist = useCallback(
-    () => router.push('/(tabs)/wishlist' as never),
+    () => router.push('/wishlist' as never),
     [router],
   );
   const handlePressNotifications = useCallback(
@@ -254,12 +254,21 @@ export function HomeScreen() {
           }}
         />
 
-        {/* 2. Circular Category Strip */}
+        {/* 2. Top Category Rounded-Square Strip */}
         {categories.length > 0 ? (
           <View style={styles.section}>
-            <Text variant="titleMedium" style={styles.sectionTitle}>
-              {t('home.shopByCategory')}
-            </Text>
+            <View style={styles.sectionHeaderRow}>
+              <Text variant="titleMedium" style={styles.sectionTitle}>
+                {t('home.shopByCategory')}
+              </Text>
+              <Pressable
+                onPress={() => router.push('/(tabs)/categories' as never)}
+                hitSlop={8}
+                accessibilityRole="button"
+              >
+                <Text style={styles.seeAllText}>{t('home.seeAll')}</Text>
+              </Pressable>
+            </View>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -271,7 +280,7 @@ export function HomeScreen() {
                   <Pressable
                     key={cat.id}
                     testID={`home.category.${cat.slug}`}
-                    style={styles.catItem}
+                    style={({ pressed }) => [styles.catItem, pressed && styles.catPressed]}
                     onPress={() =>
                       router.push({
                         pathname: `/category/${cat.slug}` as never,
@@ -279,11 +288,19 @@ export function HomeScreen() {
                       } as never)
                     }
                   >
-                    <View style={styles.catCircle}>
+                    <View style={styles.catSquare}>
                       {uri ? (
-                        <Image source={{ uri }} contentFit="cover" style={styles.catImage} />
+                        <Image
+                          source={{ uri }}
+                          contentFit="cover"
+                          contentPosition="center"
+                          cachePolicy="memory-disk"
+                          style={styles.catImage}
+                        />
                       ) : (
-                        <Text style={styles.catInitial}>{cat.name.slice(0, 1).toUpperCase()}</Text>
+                        <View style={styles.catFallback}>
+                          <Text style={styles.catInitial}>{cat.name.slice(0, 1).toUpperCase()}</Text>
+                        </View>
                       )}
                     </View>
                     <Text numberOfLines={2} style={styles.catLabel}>
@@ -418,32 +435,56 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: azColors.page },
   scrollContent: { paddingBottom: spacing.xxl },
   section: { marginTop: spacing.md },
-  sectionTitle: {
-    color: azColors.navy,
-    fontWeight: '800',
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: spacing.md,
     marginBottom: spacing.sm,
   },
-  catRail: { paddingHorizontal: spacing.md, gap: spacing.md },
-  catItem: { width: 72, alignItems: 'center' },
-  catCircle: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: azColors.primarySoft,
+  sectionTitle: {
+    color: azColors.navy,
+    fontWeight: '800',
+  },
+  seeAllText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: azColors.primary,
+  },
+  catRail: { paddingHorizontal: spacing.md, gap: spacing.sm },
+  catItem: { width: 82, alignItems: 'center' },
+  catPressed: { opacity: 0.85 },
+  catSquare: {
+    width: 72,
+    height: 72,
+    borderRadius: radius.lg,
+    backgroundColor: azColors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: azColors.border,
+    shadowColor: azColors.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 5,
+    elevation: 2,
   },
   catImage: { width: '100%', height: '100%' },
-  catInitial: { fontSize: 20, fontWeight: '700', color: azColors.primary },
+  catFallback: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: azColors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catInitial: { fontSize: 22, fontWeight: '800', color: azColors.primary },
   catLabel: {
-    fontSize: 11,
+    fontSize: 12,
+    fontWeight: '600',
     color: azColors.navy,
     textAlign: 'center',
-    marginTop: 6,
+    marginTop: 7,
     lineHeight: 15,
   },
   errorBox: {
