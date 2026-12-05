@@ -63,7 +63,8 @@ export const ProductCard = memo(function ProductCard({
             <Image
               source={{ uri: activeUri }}
               recyclingKey={`${product.id}-${useOriginalFallback ? 'orig' : 'thumb'}`}
-              contentFit="contain"
+              contentFit="cover"
+              contentPosition="center"
               cachePolicy="memory-disk"
               transition={180}
               style={styles.image}
@@ -160,11 +161,11 @@ const styles = StyleSheet.create({
   imageFrame: {
     width: '100%',
     aspectRatio: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F8FAFC',
     position: 'relative',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: spacing.xs,
+    overflow: 'hidden',
   },
   image: {
     width: '100%',

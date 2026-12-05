@@ -1,19 +1,16 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import {
   Appbar,
-  Avatar,
   Button,
   Dialog,
-  Divider,
-  List,
   Portal,
   SegmentedButtons,
   Snackbar,
-  Surface,
   Text,
   TextInput,
 } from 'react-native-paper';
+import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -26,6 +23,12 @@ import { azColors, radius, spacing } from '@/shared/theme';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { clearLocalAuthState, logoutCurrentDevice } from '@/features/auth/auth-service';
 import { requestAndRegisterPushToken } from '@/features/notifications/push-service';
+import { useWishlistedIds } from '@/features/wishlist/wishlist-store';
+import { AccountHeroBanner } from '../components/account-hero-banner';
+import {
+  AccountGridSection,
+  type AccountGridItemData,
+} from '../components/account-grid-section';
 
 export function AccountScreen() {
   const { t } = useTranslation();
@@ -34,6 +37,7 @@ export function AccountScreen() {
   const user = useAuthStore((s) => s.user);
   const locale = usePreferencesStore((s) => s.locale);
   const setLocale = usePreferencesStore((s) => s.setLocale);
+  const wishlistedIds = useWishlistedIds();
 
   const unreadQuery = useNotificationsUserControllerGetUnreadCount({
     query: { enabled: isAuthenticated },
@@ -45,14 +49,22 @@ export function AccountScreen() {
   const [busy, setBusy] = useState(false);
   const [snackMsg, setSnackMsg] = useState<string | null>(null);
 
-  const initials = (user?.name ?? 'AZ')
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const navigateToLogin = useCallback(() => {
+    router.push('/(auth)/login' as never);
+  }, [router]);
 
-  const handleLogout = async () => {
+  const runProtectedAction = useCallback(
+    (action: () => void) => {
+      if (!isAuthenticated) {
+        navigateToLogin();
+        return;
+      }
+      action();
+    },
+    [isAuthenticated, navigateToLogin],
+  );
+
+  const handleLogout = useCallback(async () => {
     setBusy(true);
     try {
       await logoutCurrentDevice();
@@ -60,9 +72,9 @@ export function AccountScreen() {
     } finally {
       setBusy(false);
     }
-  };
+  }, []);
 
-  const handleDeleteAccount = async () => {
+  const handleDeleteAccount = useCallback(async () => {
     if (!deletePassword.trim()) {
       setSnackMsg('Please enter your password to confirm account deletion.');
       return;
@@ -81,111 +93,152 @@ export function AccountScreen() {
     } finally {
       setBusy(false);
     }
-  };
+  }, [deletePassword, t]);
+
+  const orderItems = useMemo<AccountGridItemData[]>(
+    () => [
+      {
+        id: 'orders-all',
+        testID: 'account.ordersItem',
+        label: t('account.allOrders'),
+        icon: 'cube-outline',
+        onPress: () => runProtectedAction(() => router.push('/orders' as never)),
+      },
+      {
+        id: 'orders-processing',
+        testID: 'account.ordersProcessing',
+        label: t('account.processing'),
+        icon: 'autorenew',
+        onPress: () =>
+          runProtectedAction(() => router.push('/orders?status=PROCESSING' as never)),
+      },
+      {
+        id: 'orders-shipped',
+        testID: 'account.ordersShipped',
+        label: t('account.shipped'),
+        icon: 'truck-delivery-outline',
+        onPress: () =>
+          runProtectedAction(() => router.push('/orders?status=SHIPPED' as never)),
+      },
+      {
+        id: 'orders-delivered',
+        testID: 'account.ordersDelivered',
+        label: t('account.delivered'),
+        icon: 'check-circle-outline',
+        onPress: () =>
+          runProtectedAction(() => router.push('/orders?status=DELIVERED' as never)),
+      },
+    ],
+    [router, runProtectedAction, t],
+  );
+
+  const serviceItems = useMemo<AccountGridItemData[]>(
+    () => [
+      {
+        id: 'addresses',
+        testID: 'account.addressesItem',
+        label: t('account.addresses'),
+        icon: 'map-marker-outline',
+        onPress: () => runProtectedAction(() => router.push('/addresses' as never)),
+      },
+      {
+        id: 'notifications',
+        testID: 'account.notificationsItem',
+        label: t('account.notifications'),
+        icon: 'bell-outline',
+        badgeCount: isAuthenticated ? unreadCount : 0,
+        onPress: () => runProtectedAction(() => router.push('/notifications' as never)),
+      },
+      {
+        id: 'wishlist',
+        testID: 'account.wishlistItem',
+        label: t('account.wishlist'),
+        icon: 'heart-outline',
+        badgeCount: isAuthenticated ? wishlistedIds.size : 0,
+        onPress: () => runProtectedAction(() => router.push('/(tabs)/wishlist' as never)),
+      },
+      {
+        id: 'cart',
+        testID: 'account.cartItem',
+        label: t('account.cart'),
+        icon: 'cart-outline',
+        onPress: () => runProtectedAction(() => router.push('/(tabs)/cart' as never)),
+      },
+      {
+        id: 'track',
+        testID: 'account.trackItem',
+        label: t('account.trackOrder'),
+        icon: 'truck-fast-outline',
+        onPress: () => runProtectedAction(() => router.push('/track/lookup' as never)),
+      },
+      {
+        id: 'push-alerts',
+        testID: 'account.pushAlertsItem',
+        label: t('account.pushAlerts'),
+        icon: 'bell-ring-outline',
+        onPress: () =>
+          runProtectedAction(() => {
+            void requestAndRegisterPushToken(true).then((tok) =>
+              setSnackMsg(
+                tok ? 'Push alerts enabled!' : 'Permission denied or unavailable on simulator.',
+              ),
+            );
+          }),
+      },
+      {
+        id: 'categories',
+        testID: 'account.categoriesItem',
+        label: t('account.categories'),
+        icon: 'view-grid-outline',
+        onPress: () =>
+          runProtectedAction(() => router.push('/(tabs)/categories' as never)),
+      },
+      {
+        id: 'search',
+        testID: 'account.searchItem',
+        label: t('account.search'),
+        icon: 'magnify',
+        onPress: () => runProtectedAction(() => router.push('/search' as never)),
+      },
+    ],
+    [isAuthenticated, router, runProtectedAction, t, unreadCount, wishlistedIds.size],
+  );
+
+  const userContact =
+    typeof user?.phone === 'string' && user.phone
+      ? user.phone
+      : typeof user?.email === 'string' && user.email
+        ? user.email
+        : null;
+
+  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
 
   return (
     <View style={styles.screen} testID="account.screen">
-      <Appbar.Header style={styles.header}>
-        <Appbar.Content title={t('account.title')} />
+      <Appbar.Header style={styles.header} mode="center-aligned">
+        <Appbar.Content title={t('account.title')} titleStyle={styles.headerTitle} />
       </Appbar.Header>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Profile / Guest Header Card */}
-        {isAuthenticated && user ? (
-          <Surface style={styles.profileCard} elevation={1}>
-            <Avatar.Text size={54} label={initials} style={styles.avatar} />
-            <View style={styles.profileInfo}>
-              <Text variant="titleMedium" style={styles.boldNavy}>
-                {user.name}
-              </Text>
-              <Text variant="bodySmall" style={styles.muted}>
-                {typeof user.phone === 'string' && user.phone
-                  ? user.phone
-                  : typeof user.email === 'string'
-                    ? user.email
-                    : 'Customer'}
-              </Text>
-            </View>
-          </Surface>
-        ) : (
-          <Surface style={styles.guestCard} elevation={1}>
-            <Text variant="titleMedium" style={styles.boldNavy}>
-              {t('auth.welcome')}
-            </Text>
-            <Text variant="bodySmall" style={styles.muted}>
-              {t('account.signInPrompt')}
-            </Text>
-            <Button
-              testID="account.signInButton"
-              mode="contained"
-              onPress={() => router.push('/(auth)/login' as never)}
-              contentStyle={styles.ctaContent}
-              style={styles.ctaBtn}
-            >
-              {t('auth.login')}
-            </Button>
-          </Surface>
-        )}
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+      >
+        <AccountHeroBanner
+          isAuthenticated={isAuthenticated}
+          userName={user?.name}
+          userContact={userContact}
+          onPressLogin={navigateToLogin}
+        />
 
-        {/* Customer Menu */}
-        <Surface style={styles.menuCard} elevation={1}>
-          {isAuthenticated ? (
-            <>
-              <List.Item
-                testID="account.ordersItem"
-                title={t('account.myOrders')}
-                left={(props) => <List.Icon {...props} icon="package-variant" color={azColors.primary} />}
-                right={(props) => <List.Icon {...props} icon="chevron-right" />}
-                onPress={() => router.push('/orders' as never)}
-              />
-              <Divider />
-              <List.Item
-                testID="account.addressesItem"
-                title={t('account.addresses')}
-                left={(props) => <List.Icon {...props} icon="map-marker-outline" color={azColors.primary} />}
-                right={(props) => <List.Icon {...props} icon="chevron-right" />}
-                onPress={() => router.push('/addresses' as never)}
-              />
-              <Divider />
-              <List.Item
-                testID="account.notificationsItem"
-                title={t('account.notifications')}
-                description={unreadCount > 0 ? `${unreadCount} unread` : undefined}
-                left={(props) => <List.Icon {...props} icon="bell-outline" color={azColors.primary} />}
-                right={(props) => <List.Icon {...props} icon="chevron-right" />}
-                onPress={() => router.push('/notifications' as never)}
-              />
-              <Divider />
-              <List.Item
-                title="Enable Push Alerts"
-                description="Get instant order & delivery status notifications"
-                left={(props) => <List.Icon {...props} icon="bell-ring-outline" color={azColors.accent} />}
-                onPress={() =>
-                  void requestAndRegisterPushToken(true).then((tok) =>
-                    setSnackMsg(
-                      tok ? 'Push alerts enabled!' : 'Permission denied or unavailable on simulator.',
-                    ),
-                  )
-                }
-              />
-              <Divider />
-            </>
-          ) : null}
+        {/* Section 1: My Orders */}
+        <AccountGridSection title={t('account.myOrders')} items={orderItems} />
 
-          <List.Item
-            testID="account.trackItem"
-            title={t('account.trackOrder')}
-            left={(props) => <List.Icon {...props} icon="truck-fast-outline" color={azColors.primary} />}
-            right={(props) => <List.Icon {...props} icon="chevron-right" />}
-            onPress={() => router.push('/track/lookup' as never)}
-          />
-        </Surface>
+        {/* Section 2: Account & Services */}
+        <AccountGridSection title={t('account.services')} items={serviceItems} />
 
-        {/* Language Toggle */}
-        <Surface style={styles.langCard} elevation={1}>
-          <Text variant="titleSmall" style={styles.boldNavy}>
-            {t('account.language')}
-          </Text>
+        {/* Section 3: Language Preference */}
+        <View style={styles.langCard}>
+          <Text style={styles.sectionTitle}>{t('account.language')}</Text>
           <SegmentedButtons
             value={locale}
             onValueChange={(val) => setLocale(val === 'bn' ? 'bn' : 'en')}
@@ -194,7 +247,7 @@ export function AccountScreen() {
               { value: 'bn', label: 'বাংলা' },
             ]}
           />
-        </Surface>
+        </View>
 
         {/* Auth Danger & Logout */}
         {isAuthenticated ? (
@@ -222,6 +275,8 @@ export function AccountScreen() {
             </Button>
           </View>
         ) : null}
+
+        <Text style={styles.versionText}>{`Version - ${appVersion}`}</Text>
       </ScrollView>
 
       {/* Delete Account Dialog */}
@@ -263,40 +318,65 @@ export function AccountScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: azColors.page },
-  header: { backgroundColor: azColors.surface },
-  scroll: { padding: spacing.md, gap: spacing.md, paddingBottom: 40 },
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  screen: {
+    flex: 1,
+    backgroundColor: '#F3F6FA',
+  },
+  header: {
     backgroundColor: azColors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
+    elevation: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E8EEF5',
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: azColors.navy,
+  },
+  scroll: {
     gap: spacing.md,
-  },
-  avatar: { backgroundColor: azColors.primary },
-  profileInfo: { flex: 1, gap: 2 },
-  guestCard: {
-    backgroundColor: azColors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-  },
-  boldNavy: { color: azColors.navy, fontWeight: '700' },
-  muted: { color: azColors.muted },
-  menuCard: {
-    backgroundColor: azColors.surface,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
+    paddingBottom: spacing.xxl,
   },
   langCard: {
+    marginHorizontal: spacing.md,
     backgroundColor: azColors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.md + 2,
     padding: spacing.md,
     gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: '#E8EEF5',
+    shadowColor: azColors.navy,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
   },
-  footerActions: { gap: spacing.xs },
-  ctaBtn: { borderRadius: radius.md },
-  ctaContent: { minHeight: 48 },
-  dialogContent: { gap: spacing.sm },
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: azColors.navy,
+  },
+  footerActions: {
+    marginHorizontal: spacing.md,
+    gap: spacing.xs,
+  },
+  ctaBtn: {
+    borderRadius: radius.md,
+    backgroundColor: azColors.surface,
+  },
+  ctaContent: {
+    minHeight: 48,
+  },
+  dialogContent: {
+    gap: spacing.sm,
+  },
+  muted: {
+    color: azColors.muted,
+  },
+  versionText: {
+    textAlign: 'center',
+    fontSize: 12.5,
+    color: azColors.muted,
+    marginTop: spacing.xs,
+  },
 });

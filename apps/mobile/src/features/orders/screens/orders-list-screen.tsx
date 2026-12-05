@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Appbar, Chip, Surface, Text } from 'react-native-paper';
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import {
   normalizePage,
@@ -44,9 +44,14 @@ export function statusColor(status: string): string {
 export function OrdersListScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const { status } = useLocalSearchParams<{ status?: string }>();
+  const initialStatus = useMemo(() => {
+    const valid = STATUS_FILTERS.some((f) => f.value === status);
+    return valid ? (status as OrdersControllerGetMyOrdersOrderStatus) : undefined;
+  }, [status]);
   const [selectedStatus, setSelectedStatus] = useState<
     OrdersControllerGetMyOrdersOrderStatus | undefined
-  >(undefined);
+  >(initialStatus);
 
   const query = useInfiniteQuery({
     queryKey: ['/api/v1/orders', { orderStatus: selectedStatus }],
