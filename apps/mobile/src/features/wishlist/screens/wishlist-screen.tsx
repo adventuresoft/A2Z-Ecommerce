@@ -1,22 +1,119 @@
-import React, { useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Appbar, Button, IconButton, Snackbar, Surface, Text } from 'react-native-paper';
+import { FlashList } from '@shopify/flash-list';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { resolveMediaUrl } from '@repo/api-client';
+import { resolveMediaUrl, type WishlistItemResponseDto } from '@repo/api-client';
 import { env } from '@/shared/config/env';
 import { azColors, radius, spacing } from '@/shared/theme';
 import { PriceText } from '@/shared/components/price-text';
 import { EmptyState } from '@/shared/components/empty-state';
-import { useAuthStore } from '@/features/auth/auth-store';
 import { useCartStore } from '@/features/cart/cart-store';
 import { useWishlistStore } from '../wishlist-store';
+
+interface WishlistItemCardProps {
+  item: WishlistItemResponseDto;
+  moveToCartLabel: string;
+  onPressProduct: (slug: string) => void;
+  onMoveToCart: (item: WishlistItemResponseDto) => void;
+  onRemove: (productId: string) => void;
+}
+
+const WishlistItemCard = React.memo(function WishlistItemCard({
+  item,
+  moveToCartLabel,
+  onPressProduct,
+  onMoveToCart,
+  onRemove,
+}: WishlistItemCardProps) {
+  const p = (item.product ?? {}) as unknown as Record<string, unknown>;
+  const title = String(p.title ?? '');
+  const slug = String(p.slug ?? item.productId);
+  const rawImg =
+    (typeof p.imageUrl === 'string' && p.imageUrl) ||
+    (p.primaryImage as { imageUrl?: string } | undefined)?.imageUrl ||
+    (typeof p.thumbnailUrl === 'string' ? p.thumbnailUrl : null);
+
+  const thumbUri = resolveMediaUrl(rawImg ?? null, env.API_ORIGIN, 'thumb');
+  const originalUri = resolveMediaUrl(rawImg ?? null, env.API_ORIGIN, 'original');
+  const [useOriginal, setUseOriginal] = useState(false);
+  const activeUri = useOriginal ? originalUri : thumbUri;
+
+  const price = Number(p.effectivePrice ?? p.salePrice ?? p.minPrice ?? p.regularPrice ?? 0);
+  const regularPrice = Number(p.regularPrice ?? price);
+
+  return (
+    <Surface style={styles.card} elevation={1}>
+      <Pressable
+        style={styles.cardMain}
+        onPress={() => onPressProduct(slug)}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+      >
+        <View style={styles.thumbWrap}>
+          {activeUri ? (
+            <Image
+              source={{ uri: activeUri }}
+              recyclingKey={item.productId}
+              style={styles.thumb}
+              contentFit="cover"
+              contentPosition="center"
+              cachePolicy="memory-disk"
+              onError={() => {
+                if (!useOriginal && originalUri && originalUri !== thumbUri) {
+                  setUseOriginal(true);
+                }
+              }}
+            />
+          ) : (
+            <View style={[styles.thumb, styles.thumbFallback]}>
+              <MaterialCommunityIcons
+                name="image-outline"
+                size={24}
+                color={azColors.disabled}
+              />
+            </View>
+          )}
+        </View>
+
+        <View style={styles.info}>
+          <Text variant="titleSmall" numberOfLines={2} style={styles.title}>
+            {title}
+          </Text>
+          <PriceText
+            price={price}
+            regularPrice={regularPrice > price ? regularPrice : null}
+            size="sm"
+          />
+          <View style={styles.actions}>
+            <Button
+              testID={`wishlist.moveToCart.${slug}`}
+              mode="contained-tonal"
+              compact
+              onPress={() => onMoveToCart(item)}
+            >
+              {moveToCartLabel}
+            </Button>
+            <IconButton
+              testID={`wishlist.remove.${slug}`}
+              icon="trash-can-outline"
+              iconColor={azColors.danger}
+              size={20}
+              onPress={() => onRemove(item.productId)}
+            />
+          </View>
+        </View>
+      </Pressable>
+    </Surface>
+  );
+});
 
 export function WishlistScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const items = useWishlistStore((s) => s.items);
   const isLoading = useWishlistStore((s) => s.isLoading);
   const refreshWishlist = useWishlistStore((s) => s.refreshWishlist);
@@ -25,17 +122,100 @@ export function WishlistScreen() {
 
   const [snackMsg, setSnackMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    void refreshWishlist();
-  }, [isAuthenticated, refreshWishlist]);
+  useFocusEffect(
+    useCallback(() => {
+      void refreshWishlist();
+    }, [refreshWishlist]),
+  );
+
+  // Filter out optimistic placeholders that don't have product details yet
+  const visibleItems = useMemo(
+    () => items.filter((item) => Boolean(item?.product)),
+    [items],
+  );
+
+  const handlePressProduct = useCallback(
+    (slug: string) => {
+      router.push(`/product/${slug}` as never);
+    },
+    [router],
+  );
+
+  const handleRemove = useCallback(
+    (productId: string) => {
+      void toggleWishlist(productId);
+    },
+    [toggleWishlist],
+  );
+
+  const handleMoveToCart = useCallback(
+    (item: WishlistItemResponseDto) => {
+      const p = (item.product ?? {}) as unknown as Record<string, unknown>;
+      const title = String(p.title ?? '');
+      const slug = String(p.slug ?? item.productId);
+      const rawImg =
+        (typeof p.imageUrl === 'string' && p.imageUrl) ||
+        (p.primaryImage as { imageUrl?: string } | undefined)?.imageUrl ||
+        (typeof p.thumbnailUrl === 'string' ? p.thumbnailUrl : null);
+      const price = Number(p.effectivePrice ?? p.salePrice ?? p.minPrice ?? p.regularPrice ?? 0);
+      const regularPrice = Number(p.regularPrice ?? price);
+      const defaultVariantId =
+        typeof p.defaultVariantId === 'string' ? p.defaultVariantId : null;
+      const sku = typeof p.sku === 'string' && p.sku ? p.sku : slug;
+
+      if (defaultVariantId) {
+        void addItem(
+          {
+            variantId: defaultVariantId,
+            productId: item.productId,
+            title,
+            slug,
+            sku,
+            imageUrl: rawImg ?? null,
+            price,
+            regularPrice: regularPrice > price ? regularPrice : null,
+            quantity: 1,
+          },
+          'wishlist',
+        ).then(() => setSnackMsg(t('catalog.addedToCart')));
+      } else {
+        router.push(`/product/${slug}` as never);
+      }
+    },
+    [addItem, router, t],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: WishlistItemResponseDto }) => (
+      <WishlistItemCard
+        item={item}
+        moveToCartLabel={t('wishlist.moveToCart')}
+        onPressProduct={handlePressProduct}
+        onMoveToCart={handleMoveToCart}
+        onRemove={handleRemove}
+      />
+    ),
+    [handleMoveToCart, handlePressProduct, handleRemove, t],
+  );
+
+  const keyExtractor = useCallback((item: WishlistItemResponseDto) => item.productId, []);
 
   return (
     <View style={styles.screen} testID="wishlist.screen">
       <Appbar.Header style={styles.header}>
+        <Appbar.BackAction
+          onPress={() => {
+            if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.push('/(tabs)' as never);
+            }
+          }}
+        />
         <Appbar.Content title={t('wishlist.title')} />
       </Appbar.Header>
 
-      {items.length === 0 && !isLoading ? (
+      {visibleItems.length === 0 && !isLoading ? (
         <EmptyState
           icon="heart-outline"
           title={t('wishlist.emptyTitle')}
@@ -44,86 +224,14 @@ export function WishlistScreen() {
           onCtaPress={() => router.push('/(tabs)' as never)}
         />
       ) : (
-        <FlatList
-          data={items}
-          keyExtractor={(item) => item.productId}
+        <FlashList
+          data={visibleItems}
+          keyExtractor={keyExtractor}
           refreshing={isLoading}
           onRefresh={() => void refreshWishlist()}
           contentContainerStyle={styles.list}
-          renderItem={({ item }) => {
-            const p = item.product as unknown as Record<string, unknown>;
-            const title = String(p.title ?? '');
-            const slug = String(p.slug ?? item.productId);
-            const rawImg =
-              (p.primaryImage as { imageUrl?: string } | undefined)?.imageUrl ??
-              (typeof p.thumbnailUrl === 'string' ? p.thumbnailUrl : null);
-            const resolved = resolveMediaUrl(rawImg ?? null, env.API_URL);
-            const price = Number(p.salePrice ?? p.minPrice ?? p.regularPrice ?? 0);
-            const regularPrice = Number(p.regularPrice ?? price);
-            const defaultVariantId =
-              typeof p.defaultVariantId === 'string' ? p.defaultVariantId : null;
-
-            return (
-              <Surface style={styles.card} elevation={1}>
-                <Pressable
-                  style={styles.cardMain}
-                  onPress={() => router.push(`/product/${slug}` as never)}
-                >
-                  {resolved ? (
-                    <Image source={{ uri: resolved }} style={styles.thumb} contentFit="cover" />
-                  ) : (
-                    <View style={[styles.thumb, styles.thumbFallback]} />
-                  )}
-                  <View style={styles.info}>
-                    <Text variant="titleSmall" numberOfLines={2} style={styles.title}>
-                      {title}
-                    </Text>
-                    <PriceText
-                      price={price}
-                      regularPrice={regularPrice > price ? regularPrice : null}
-                      size="sm"
-                    />
-                    <View style={styles.actions}>
-                      <Button
-                        testID={`wishlist.moveToCart.${slug}`}
-                        mode="contained-tonal"
-                        compact
-                        onPress={() => {
-                          if (defaultVariantId) {
-                            void addItem(
-                              {
-                                variantId: defaultVariantId,
-                                productId: item.productId,
-                                title,
-                                slug,
-                                sku: slug,
-                                imageUrl: rawImg ?? null,
-                                price,
-                                regularPrice: regularPrice > price ? regularPrice : null,
-                                quantity: 1,
-                              },
-                              'wishlist',
-                            ).then(() => setSnackMsg(t('catalog.addedToCart')));
-                          } else {
-                            router.push(`/product/${slug}` as never);
-                          }
-                        }}
-                      >
-                        {t('wishlist.moveToCart')}
-                      </Button>
-                      <IconButton
-                        testID={`wishlist.remove.${slug}`}
-                        icon="trash-can-outline"
-                        iconColor={azColors.danger}
-                        size={20}
-                        onPress={() => void toggleWishlist(item.productId)}
-                      />
-                    </View>
-                  </View>
-                </Pressable>
-              </Surface>
-            );
-          }}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          renderItem={renderItem}
         />
       )}
 
@@ -137,15 +245,28 @@ export function WishlistScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: azColors.page },
   header: { backgroundColor: azColors.surface },
-  list: { padding: spacing.md, gap: spacing.sm },
+  list: { padding: spacing.md },
+  separator: { height: spacing.sm },
   card: {
     backgroundColor: azColors.surface,
     borderRadius: radius.md,
     padding: spacing.sm,
   },
   cardMain: { flexDirection: 'row', gap: spacing.sm },
-  thumb: { width: 88, height: 88, borderRadius: radius.sm },
-  thumbFallback: { backgroundColor: azColors.border },
+  thumbWrap: {
+    width: 88,
+    height: 88,
+    borderRadius: radius.sm,
+    overflow: 'hidden',
+  },
+  thumb: { width: '100%', height: '100%' },
+  thumbFallback: {
+    backgroundColor: azColors.page,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: azColors.border,
+  },
   info: { flex: 1, gap: 4 },
   title: { color: azColors.navy, fontWeight: '600' },
   actions: {

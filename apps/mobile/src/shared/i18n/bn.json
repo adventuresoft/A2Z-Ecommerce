@@ -35,6 +35,11 @@
     "directWarranty": "ডাইরেক্ট ম্যানুফ্যাকচারার ওয়ারেন্টি",
     "seeAll": "সব দেখুন"
   },
+  "categories": {
+    "allCategories": "সব",
+    "viewAllIn": "{{name}}-এর সব প্রোডাক্ট দেখুন",
+    "subcategoriesCount": "{{count}}টি সাব-ক্যাটাগরি"
+  },
   "trust": {
     "courierTitle": "এক্সপ্রেস ৬৪-জেলা কুরিয়ার",
     "courierDesc": "ঢাকায় ২৪ ঘণ্টায় ও {{amount}}+ এ ফ্রি ডেলিভারি",

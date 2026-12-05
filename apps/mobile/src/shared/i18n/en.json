@@ -35,6 +35,11 @@
     "directWarranty": "Direct Manufacturer Warranty",
     "seeAll": "See All"
   },
+  "categories": {
+    "allCategories": "All",
+    "viewAllIn": "View all in {{name}}",
+    "subcategoriesCount": "{{count}} subcategories"
+  },
   "trust": {
     "courierTitle": "Express 64-District Courier",
     "courierDesc": "24h Dhaka & FREE over {{amount}}",

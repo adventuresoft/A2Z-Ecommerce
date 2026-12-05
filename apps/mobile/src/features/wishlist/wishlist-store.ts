@@ -100,16 +100,22 @@ export const useWishlistStore = create<WishlistState>()(
         try {
           if (useAuthStore.getState().isAuthenticated) {
             const res = await wishlistControllerGetWishlist();
-            set({ items: res.data });
+            if (Array.isArray(res.data)) {
+              set({ items: res.data });
+            }
           } else {
             const ids = get().guestProductIds;
             if (ids.length === 0) {
               set({ items: [] });
             } else {
               const res = await wishlistControllerGetGuestWishlistItems({ productIds: ids });
-              set({ items: res.data });
+              if (Array.isArray(res.data)) {
+                set({ items: res.data });
+              }
             }
           }
+        } catch {
+          // Keep existing wishlist items when offline or request fails
         } finally {
           set({ isLoading: false });
         }
@@ -117,13 +123,21 @@ export const useWishlistStore = create<WishlistState>()(
 
       syncGuestToServer: async () => {
         if (!useAuthStore.getState().isAuthenticated) return;
-        const guestIds = get().guestProductIds;
-        if (guestIds.length > 0) {
-          const res = await wishlistControllerSyncWishlist({ productIds: guestIds });
-          set({ items: res.data, guestProductIds: [] });
-        } else {
-          const res = await wishlistControllerGetWishlist();
-          set({ items: res.data });
+        try {
+          const guestIds = get().guestProductIds;
+          if (guestIds.length > 0) {
+            const res = await wishlistControllerSyncWishlist({ productIds: guestIds });
+            if (Array.isArray(res.data)) {
+              set({ items: res.data, guestProductIds: [] });
+            }
+          } else {
+            const res = await wishlistControllerGetWishlist();
+            if (Array.isArray(res.data)) {
+              set({ items: res.data });
+            }
+          }
+        } catch {
+          // Ignore sync failure; next refresh will retry
         }
       },
     }),
@@ -136,6 +150,13 @@ export const useWishlistStore = create<WishlistState>()(
 );
 
 registerPostLoginHook(() => useWishlistStore.getState().syncGuestToServer());
+
+// Hydrate wishlist items once auth session hydration completes
+useAuthStore.subscribe((state, prevState) => {
+  if (state.isHydrated && !prevState.isHydrated) {
+    void useWishlistStore.getState().refreshWishlist();
+  }
+});
 
 /**
  * Reactive selector hook returning a Set of currently wishlisted product IDs.
