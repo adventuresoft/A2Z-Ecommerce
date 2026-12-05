@@ -20,6 +20,8 @@
     "account": "Account"
   },
   "home": {
+    "hello": "Hello,",
+    "signIn": "Sign in",
     "searchPlaceholder": "Search electronics, fashion, groceries...",
     "shopByCategory": "Shop by Category",
     "flashDeals": "Special Deals",

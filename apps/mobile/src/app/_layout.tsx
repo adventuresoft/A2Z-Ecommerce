@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
+import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PaperProvider } from 'react-native-paper';
@@ -19,10 +20,12 @@ import {
   shouldPersistQueryKey,
 } from '@/shared/api/query-client';
 import { resolveSafeInternalRoute } from '@/shared/utils/deep-link';
+import { AppLoadingScreen } from '@/shared/components/app-loading-screen';
 import { ErrorBoundary } from '@/shared/components/error-boundary';
 import { OfflineBanner } from '@/shared/components/offline-banner';
 import { VersionGateDialog } from '@/shared/components/version-gate-dialog';
 import { hydrateAuthSession } from '@/features/auth/auth-service';
+import { useAuthStore } from '@/features/auth/auth-store';
 import { initPushChannels } from '@/features/notifications/push-service';
 // Ensure post-login & pre-logout lifecycle hooks are registered at startup
 import '@/features/cart/cart-store';
@@ -30,6 +33,7 @@ import '@/features/wishlist/wishlist-store';
 
 initObservability();
 configureApiClient({ baseUrl: env.API_URL });
+void SplashScreen.preventAutoHideAsync();
 
 export const unstable_settings = {
   initialRouteName: '(tabs)',
@@ -51,6 +55,8 @@ function NotificationDeepLinkHandler() {
 }
 
 export default function RootLayout() {
+  const isHydrated = useAuthStore((s) => s.isHydrated);
+
   useEffect(() => {
     const unsubscribeNetInfo = setupNetInfoOnlineManager();
     void initPushChannels();
@@ -59,6 +65,23 @@ export default function RootLayout() {
       unsubscribeNetInfo();
     };
   }, []);
+
+  useEffect(() => {
+    if (isHydrated) {
+      void SplashScreen.hideAsync();
+    }
+  }, [isHydrated]);
+
+  if (!isHydrated) {
+    return (
+      <GestureHandlerRootView style={styles.root}>
+        <SafeAreaProvider>
+          <StatusBar style="dark" />
+          <AppLoadingScreen />
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    );
+  }
 
   return (
     <GestureHandlerRootView style={styles.root}>

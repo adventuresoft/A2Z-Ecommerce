@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { Badge, IconButton, Searchbar, Snackbar, Surface, Text } from 'react-native-paper';
+import { Snackbar, Surface, Text } from 'react-native-paper';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -24,6 +24,7 @@ import { useCartStore } from '@/features/cart/cart-store';
 import { useWishlistedIds, useWishlistStore } from '@/features/wishlist/wishlist-store';
 import { type ProductCardModel } from '../components/product-card';
 import { QuickVariantSheet } from '../components/quick-variant-sheet';
+import { HomeHeader } from '../components/home-header';
 import { HomeHeroSlider } from '../components/home-hero-slider';
 import { HomeCollectionSection, type HomeCollectionData } from '../components/home-collection-section';
 import { BestSellingSection } from '../components/best-selling-section';
@@ -61,6 +62,7 @@ export function HomeScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const userName = useAuthStore((s) => s.user?.name);
   const addItem = useCartStore((s) => s.addItem);
   const wishlistedIds = useWishlistedIds();
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
@@ -201,40 +203,40 @@ export function HomeScreen() {
     [toggleWishlist],
   );
 
+  const handlePressProfile = useCallback(
+    () => router.push('/(tabs)/account' as never),
+    [router],
+  );
+  const handlePressSignIn = useCallback(
+    () => router.push('/(auth)/login' as never),
+    [router],
+  );
+  const handlePressWishlist = useCallback(
+    () => router.push('/(tabs)/wishlist' as never),
+    [router],
+  );
+  const handlePressNotifications = useCallback(
+    () => router.push('/notifications' as never),
+    [router],
+  );
+  const handlePressSearch = useCallback(
+    () => router.push('/search' as never),
+    [router],
+  );
+
   return (
     <View style={styles.screen} testID="home.screen">
-      <Surface style={styles.topBar} elevation={1}>
-        <Pressable
-          testID="home.searchTrigger"
-          style={styles.searchWrap}
-          onPress={() => router.push('/search' as never)}
-          accessibilityRole="search"
-        >
-          <Searchbar
-            placeholder={t('home.searchPlaceholder')}
-            value=""
-            editable={false}
-            pointerEvents="none"
-            style={styles.searchbar}
-            inputStyle={styles.searchInput}
-          />
-        </Pressable>
-
-        <View style={styles.bellWrap}>
-          <IconButton
-            testID="home.notificationsButton"
-            icon="bell-outline"
-            iconColor={azColors.navy}
-            onPress={() => router.push('/notifications' as never)}
-            accessibilityLabel={t('account.notifications')}
-          />
-          {unreadCount > 0 ? (
-            <Badge style={styles.bellBadge} size={18}>
-              {unreadCount > 99 ? '99+' : unreadCount}
-            </Badge>
-          ) : null}
-        </View>
-      </Surface>
+      <HomeHeader
+        isAuthenticated={isAuthenticated}
+        userName={userName}
+        wishlistCount={wishlistedIds.size}
+        unreadCount={unreadCount}
+        onPressProfile={handlePressProfile}
+        onPressSignIn={handlePressSignIn}
+        onPressWishlist={handlePressWishlist}
+        onPressNotifications={handlePressNotifications}
+        onPressSearch={handlePressSearch}
+      />
 
       <ScrollView
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}
@@ -414,20 +416,6 @@ export function HomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: azColors.page },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingTop: spacing.xl + spacing.sm,
-    paddingBottom: spacing.xs,
-    backgroundColor: azColors.surface,
-    gap: spacing.xxs,
-  },
-  searchWrap: { flex: 1 },
-  searchbar: { backgroundColor: azColors.page, height: 44, elevation: 0 },
-  searchInput: { minHeight: 0, fontSize: 13 },
-  bellWrap: { position: 'relative' },
-  bellBadge: { position: 'absolute', top: 4, right: 4, backgroundColor: azColors.accent },
   scrollContent: { paddingBottom: spacing.xxl },
   section: { marginTop: spacing.md },
   sectionTitle: {
