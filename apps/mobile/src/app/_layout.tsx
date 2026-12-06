@@ -58,6 +58,7 @@ export default function RootLayout() {
   const isHydrated = useAuthStore((s) => s.isHydrated);
 
   useEffect(() => {
+    configureApiClient({ baseUrl: env.API_URL });
     const unsubscribeNetInfo = setupNetInfoOnlineManager();
     void initPushChannels();
     void hydrateAuthSession();

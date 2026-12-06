@@ -1,11 +1,26 @@
-import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { Appbar, Button, Divider, HelperText, Surface, Text, TextInput } from 'react-native-paper';
+import React, { useCallback, useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Button, HelperText, Text, TextInput } from 'react-native-paper';
+import { Image } from 'expo-image';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  FadeInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import {
   ApiError,
   authControllerCheckPhone,
@@ -19,9 +34,21 @@ import { getOrCreateDeviceId } from '@/shared/storage/secure-store';
 import { completeAuthSession } from '../auth-service';
 import { emailLoginSchema, phoneStepSchema } from '../schemas';
 
+const LOGO_SOURCE = require('../../../../assets/logo.png');
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+function extractRetryAfter(err: unknown): number | null {
+  if (err instanceof ApiError && err.status === 429 && err.data && typeof err.data === 'object') {
+    const retry = (err.data as Record<string, unknown>).retryAfterSeconds;
+    if (typeof retry === 'number' && retry > 0) return retry;
+  }
+  return null;
+}
+
 export function LoginScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { redirect } = useLocalSearchParams<{ redirect?: string }>();
 
   const [mode, setMode] = useState<'phone' | 'email'>('phone');
@@ -33,6 +60,11 @@ export function LoginScreen() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const backScale = useSharedValue(1);
+  const backAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: backScale.value }],
+  }));
+
   const phoneForm = useForm({
     resolver: zodResolver(phoneStepSchema),
     defaultValues: { phone: '' },
@@ -43,39 +75,34 @@ export function LoginScreen() {
     defaultValues: { email: '', password: '' },
   });
 
-  const finishNavigation = () => {
+  const finishNavigation = useCallback(() => {
     if (redirect && redirect.startsWith('/')) {
       router.replace(redirect as never);
     } else {
       router.replace('/(tabs)' as never);
     }
-  };
+  }, [redirect, router]);
 
-  const extractRetryAfter = (err: unknown): number | null => {
-    if (err instanceof ApiError && err.status === 429 && err.data && typeof err.data === 'object') {
-      const retry = (err.data as Record<string, unknown>).retryAfterSeconds;
-      if (typeof retry === 'number' && retry > 0) return retry;
-    }
-    return null;
-  };
-
-  const navigateToOtp = (
-    phone: string,
-    purpose: 'SIGNUP' | 'RESET_PASSWORD',
-    resendInSeconds = 60,
-    devOtp?: string,
-  ) => {
-    router.push({
-      pathname: '/(auth)/otp' as never,
-      params: {
-        phone,
-        purpose,
-        redirect: redirect ?? '',
-        resendInSeconds: String(resendInSeconds),
-        ...(devOtp ? { devOtp } : {}),
-      },
-    } as never);
-  };
+  const navigateToOtp = useCallback(
+    (
+      phone: string,
+      purpose: 'SIGNUP' | 'RESET_PASSWORD',
+      resendInSeconds = 60,
+      devOtp?: string,
+    ) => {
+      router.push({
+        pathname: '/(auth)/otp' as never,
+        params: {
+          phone,
+          purpose,
+          redirect: redirect ?? '',
+          resendInSeconds: String(resendInSeconds),
+          ...(devOtp ? { devOtp } : {}),
+        },
+      } as never);
+    },
+    [redirect, router],
+  );
 
   const handleCheckPhone = phoneForm.handleSubmit(async ({ phone }) => {
     setServerError(null);
@@ -113,7 +140,7 @@ export function LoginScreen() {
     }
   });
 
-  const handlePhonePasswordLogin = async () => {
+  const handlePhonePasswordLogin = useCallback(async () => {
     if (phonePassword.length < 6) {
       setServerError('Password must be at least 6 characters');
       return;
@@ -140,7 +167,7 @@ export function LoginScreen() {
     } finally {
       setSubmitting(false);
     }
-  };
+  }, [checkedPhone, finishNavigation, phonePassword, t]);
 
   const handleEmailLogin = emailForm.handleSubmit(async ({ email, password }) => {
     setServerError(null);
@@ -163,7 +190,7 @@ export function LoginScreen() {
     }
   });
 
-  const handleForgotPassword = async () => {
+  const handleForgotPassword = useCallback(async () => {
     if (!checkedPhone) return;
     setServerError(null);
     setSubmitting(true);
@@ -193,58 +220,145 @@ export function LoginScreen() {
     } finally {
       setSubmitting(false);
     }
-  };
+  }, [checkedPhone, navigateToOtp, t]);
 
-  const handleBack = () => {
+  const handleBack = useCallback(() => {
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace('/(tabs)' as never);
     }
-  };
+  }, [router]);
+
+  const handleSwitchMode = useCallback((nextMode: 'phone' | 'email') => {
+    setMode(nextMode);
+    setPhoneStep('check');
+    setServerError(null);
+  }, []);
+
+  const togglePasswordVisibility = useCallback(() => {
+    setShowPassword((prev) => !prev);
+  }, []);
+
+  const headingTitle =
+    mode === 'phone'
+      ? phoneStep === 'check'
+        ? t('auth.signUpOrLogin')
+        : matchedName
+          ? `Welcome back, ${matchedName}`
+          : t('auth.login')
+      : t('auth.login');
+
+  const headingSubtitle =
+    mode === 'phone'
+      ? phoneStep === 'check'
+        ? t('auth.subtitle')
+        : `Enter password for +88 ${checkedPhone}`
+      : 'Sign in with your registered email and password';
+
+  const phoneFieldError = phoneForm.formState.errors.phone?.message;
+  const emailFieldError = emailForm.formState.errors.email?.message;
+  const passwordFieldError = emailForm.formState.errors.password?.message;
 
   return (
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <Appbar.Header style={styles.header}>
-        <Appbar.BackAction onPress={handleBack} accessibilityLabel="Back" />
-        <Appbar.Content title={t('auth.signUpOrLogin')} />
-      </Appbar.Header>
+      {/* Minimal floating top bar */}
+      <View style={[styles.topBar, { paddingTop: Math.max(insets.top, spacing.sm) + spacing.xs }]}>
+        <AnimatedPressable
+          onPress={handleBack}
+          onPressIn={() => {
+            backScale.value = withSpring(0.92, { damping: 15, stiffness: 280 });
+          }}
+          onPressOut={() => {
+            backScale.value = withSpring(1, { damping: 15, stiffness: 280 });
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          style={[styles.backButton, backAnimatedStyle]}
+          hitSlop={8}
+        >
+          <MaterialCommunityIcons name="arrow-left" size={22} color={azColors.navy} />
+        </AnimatedPressable>
+      </View>
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.md },
+        ]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        {/* Web UnifiedAuthCard-inspired centered single-surface white card */}
-        <Surface style={styles.card} elevation={2}>
-          {/* Centered Brand Logo Header */}
-          <View style={styles.brandHeader}>
-            <View style={styles.logoBadge}>
-              <MaterialCommunityIcons name="shopping-outline" size={22} color={azColors.primary} />
+        <Animated.View entering={FadeInDown.duration(350).springify()} style={styles.card}>
+          {/* Brand Logo directly above the Sign Up / Login title */}
+          <View style={styles.logoWrapper}>
+            <View style={styles.logoContainer}>
+              <Image
+                source={LOGO_SOURCE}
+                contentFit="contain"
+                cachePolicy="memory-disk"
+                style={styles.logoImage}
+                accessibilityLabel={t('app.name')}
+              />
             </View>
-            <Text style={styles.brandName}>
-              A<Text style={styles.brandAccent}>to</Text>Z
-            </Text>
           </View>
 
-          <Text variant="titleLarge" style={styles.title}>
-            {mode === 'phone'
-              ? phoneStep === 'check'
-                ? t('auth.signUpOrLogin')
-                : matchedName
-                  ? `Welcome back, ${matchedName}`
-                  : t('auth.login')
-              : t('auth.useEmail')}
+          <Text variant="headlineSmall" style={styles.title}>
+            {headingTitle}
           </Text>
-          <Text variant="bodySmall" style={styles.subtitle}>
-            {mode === 'phone'
-              ? phoneStep === 'check'
-                ? t('auth.subtitle')
-                : `Enter password for +88 ${checkedPhone}`
-              : 'Sign in with your registered email and password'}
+          <Text variant="bodyMedium" style={styles.subtitle}>
+            {headingSubtitle}
           </Text>
+
+          {/* Segmented Mode Switcher */}
+          <View style={styles.segmentedTrack}>
+            <Pressable
+              testID={mode === 'email' ? 'auth.modePhone' : 'auth.modePhoneActive'}
+              onPress={() => handleSwitchMode('phone')}
+              style={[styles.segmentTab, mode === 'phone' ? styles.segmentTabActive : null]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mode === 'phone' }}
+            >
+              <MaterialCommunityIcons
+                name="cellphone"
+                size={16}
+                color={mode === 'phone' ? azColors.primary : azColors.muted}
+              />
+              <Text
+                style={[
+                  styles.segmentLabel,
+                  mode === 'phone' ? styles.segmentLabelActive : null,
+                ]}
+              >
+                {t('auth.phoneLabel')}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              testID={mode === 'phone' ? 'auth.modeEmail' : 'auth.modeEmailActive'}
+              onPress={() => handleSwitchMode('email')}
+              style={[styles.segmentTab, mode === 'email' ? styles.segmentTabActive : null]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mode === 'email' }}
+            >
+              <MaterialCommunityIcons
+                name="email-outline"
+                size={16}
+                color={mode === 'email' ? azColors.primary : azColors.muted}
+              />
+              <Text
+                style={[
+                  styles.segmentLabel,
+                  mode === 'email' ? styles.segmentLabelActive : null,
+                ]}
+              >
+                Email
+              </Text>
+            </Pressable>
+          </View>
 
           {mode === 'phone' ? (
             phoneStep === 'check' ? (
@@ -267,26 +381,36 @@ export function LoginScreen() {
                         onChange(text.replace(/[^\d]/g, ''));
                         if (serverError) setServerError(null);
                       }}
-                      left={<TextInput.Affix text="+88 " />}
+                      left={<TextInput.Affix text="+88 " textStyle={styles.phoneAffix} />}
+                      outlineColor={azColors.border}
+                      activeOutlineColor={azColors.primary}
                       outlineStyle={styles.inputOutline}
-                      error={Boolean(phoneForm.formState.errors.phone)}
+                      style={styles.input}
+                      error={Boolean(phoneFieldError)}
                     />
                   )}
                 />
-                <HelperText type="error" visible={Boolean(phoneForm.formState.errors.phone)}>
-                  {phoneForm.formState.errors.phone?.message}
-                </HelperText>
+                {phoneFieldError ? (
+                  <HelperText type="error" visible style={styles.helperText}>
+                    {phoneFieldError}
+                  </HelperText>
+                ) : null}
 
                 {serverError ? (
-                  <HelperText type="error" visible>
-                    {serverError}
-                  </HelperText>
+                  <View style={styles.errorBanner}>
+                    <MaterialCommunityIcons
+                      name="alert-circle-outline"
+                      size={16}
+                      color={azColors.danger}
+                    />
+                    <Text style={styles.errorBannerText}>{serverError}</Text>
+                  </View>
                 ) : null}
 
                 <Button
                   testID="auth.phoneContinueButton"
                   mode="contained"
-                  buttonColor="#FF5A00"
+                  buttonColor={azColors.accent}
                   textColor="#FFFFFF"
                   loading={submitting}
                   disabled={submitting}
@@ -310,37 +434,50 @@ export function LoginScreen() {
                     setPhonePassword(text);
                     if (serverError) setServerError(null);
                   }}
+                  outlineColor={azColors.border}
+                  activeOutlineColor={azColors.primary}
                   outlineStyle={styles.inputOutline}
+                  style={styles.input}
+                  left={<TextInput.Icon icon="lock-outline" color={azColors.muted} />}
                   right={
                     <TextInput.Icon
-                      icon={showPassword ? 'eye-off' : 'eye'}
-                      onPress={() => setShowPassword((prev) => !prev)}
+                      icon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                      onPress={togglePasswordVisibility}
                     />
                   }
                 />
+
                 {serverError ? (
-                  <HelperText type="error" visible>
-                    {serverError}
-                  </HelperText>
+                  <View style={styles.errorBanner}>
+                    <MaterialCommunityIcons
+                      name="alert-circle-outline"
+                      size={16}
+                      color={azColors.danger}
+                    />
+                    <Text style={styles.errorBannerText}>{serverError}</Text>
+                  </View>
                 ) : null}
+
                 <Button
                   testID="auth.phoneLoginButton"
                   mode="contained"
-                  buttonColor="#FF5A00"
+                  buttonColor={azColors.accent}
                   textColor="#FFFFFF"
                   loading={submitting}
                   disabled={submitting}
-                  onPress={handlePhonePasswordLogin}
+                  onPress={() => void handlePhonePasswordLogin()}
                   style={styles.cta}
                   contentStyle={styles.ctaContent}
                   labelStyle={styles.ctaLabel}
                 >
                   {t('auth.login')}
                 </Button>
+
                 <View style={styles.rowActions}>
                   <Button
                     mode="text"
                     compact
+                    textColor={azColors.muted}
                     onPress={() => {
                       setPhoneStep('check');
                       setPhonePassword('');
@@ -349,7 +486,12 @@ export function LoginScreen() {
                   >
                     {t('auth.changeNumber')}
                   </Button>
-                  <Button mode="text" compact onPress={handleForgotPassword}>
+                  <Button
+                    mode="text"
+                    compact
+                    textColor={azColors.primary}
+                    onPress={() => void handleForgotPassword()}
+                  >
                     {t('auth.forgotPassword')}
                   </Button>
                 </View>
@@ -367,20 +509,27 @@ export function LoginScreen() {
                     label={t('auth.emailLabel')}
                     keyboardType="email-address"
                     autoCapitalize="none"
+                    autoComplete="email"
                     value={value}
                     onBlur={onBlur}
                     onChangeText={(text) => {
                       onChange(text);
                       if (serverError) setServerError(null);
                     }}
+                    outlineColor={azColors.border}
+                    activeOutlineColor={azColors.primary}
                     outlineStyle={styles.inputOutline}
-                    error={Boolean(emailForm.formState.errors.email)}
+                    style={styles.input}
+                    left={<TextInput.Icon icon="email-outline" color={azColors.muted} />}
+                    error={Boolean(emailFieldError)}
                   />
                 )}
               />
-              <HelperText type="error" visible={Boolean(emailForm.formState.errors.email)}>
-                {emailForm.formState.errors.email?.message}
-              </HelperText>
+              {emailFieldError ? (
+                <HelperText type="error" visible style={styles.helperText}>
+                  {emailFieldError}
+                </HelperText>
+              ) : null}
 
               <Controller
                 control={emailForm.control}
@@ -397,31 +546,42 @@ export function LoginScreen() {
                       onChange(text);
                       if (serverError) setServerError(null);
                     }}
+                    outlineColor={azColors.border}
+                    activeOutlineColor={azColors.primary}
                     outlineStyle={styles.inputOutline}
+                    style={styles.input}
+                    left={<TextInput.Icon icon="lock-outline" color={azColors.muted} />}
                     right={
                       <TextInput.Icon
-                        icon={showPassword ? 'eye-off' : 'eye'}
-                        onPress={() => setShowPassword((prev) => !prev)}
+                        icon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                        onPress={togglePasswordVisibility}
                       />
                     }
-                    error={Boolean(emailForm.formState.errors.password)}
+                    error={Boolean(passwordFieldError)}
                   />
                 )}
               />
-              <HelperText type="error" visible={Boolean(emailForm.formState.errors.password)}>
-                {emailForm.formState.errors.password?.message}
-              </HelperText>
+              {passwordFieldError ? (
+                <HelperText type="error" visible style={styles.helperText}>
+                  {passwordFieldError}
+                </HelperText>
+              ) : null}
 
               {serverError ? (
-                <HelperText type="error" visible>
-                  {serverError}
-                </HelperText>
+                <View style={styles.errorBanner}>
+                  <MaterialCommunityIcons
+                    name="alert-circle-outline"
+                    size={16}
+                    color={azColors.danger}
+                  />
+                  <Text style={styles.errorBannerText}>{serverError}</Text>
+                </View>
               ) : null}
 
               <Button
                 testID="auth.emailLoginButton"
                 mode="contained"
-                buttonColor="#FF5A00"
+                buttonColor={azColors.accent}
                 textColor="#FFFFFF"
                 loading={submitting}
                 disabled={submitting}
@@ -434,78 +594,91 @@ export function LoginScreen() {
               </Button>
             </View>
           )}
+        </Animated.View>
 
-          {/* Clean Web-style divider & mode switch */}
-          <View style={styles.dividerRow}>
-            <Divider style={styles.dividerLine} />
-            <Text style={styles.dividerText}>OR</Text>
-            <Divider style={styles.dividerLine} />
-          </View>
-
-          <Button
-            testID={mode === 'phone' ? 'auth.modeEmail' : 'auth.modePhone'}
-            mode="outlined"
-            icon={mode === 'phone' ? 'email-outline' : 'cellphone'}
-            onPress={() => {
-              setMode((prev) => (prev === 'phone' ? 'email' : 'phone'));
-              setPhoneStep('check');
-              setServerError(null);
-            }}
-            style={styles.switchBtn}
-            contentStyle={styles.switchBtnContent}
-          >
-            {mode === 'phone' ? t('auth.useEmail') : t('auth.usePhone')}
-          </Button>
-        </Surface>
+        <View style={styles.trustFooter}>
+          <MaterialCommunityIcons name="shield-check-outline" size={15} color={azColors.muted} />
+          <Text style={styles.trustText}>Secured with encrypted OTP & password verification</Text>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: '#F4F6F9' },
-  header: { backgroundColor: azColors.surface },
+  flex: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+  },
+  topBar: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: azColors.surface,
+    borderWidth: 1,
+    borderColor: azColors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: azColors.navy,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
   },
   card: {
     backgroundColor: azColors.surface,
-    borderRadius: 20,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: azColors.border,
-    padding: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.lg,
+    shadowColor: azColors.navy,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.06,
+    shadowRadius: 20,
+    elevation: 4,
   },
-  brandHeader: {
-    flexDirection: 'row',
+  logoWrapper: {
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
     marginBottom: spacing.md,
   },
-  logoBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: azColors.primarySoft,
+  logoContainer: {
+    width: 76,
+    height: 76,
+    borderRadius: 20,
+    backgroundColor: azColors.surface,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: azColors.border,
     alignItems: 'center',
     justifyContent: 'center',
+    padding: spacing.xs,
+    shadowColor: azColors.navy,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
   },
-  brandName: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: azColors.navy,
-    letterSpacing: -0.5,
-  },
-  brandAccent: {
-    color: azColors.primary,
+  logoImage: {
+    width: 56,
+    height: 56,
   },
   title: {
     color: azColors.navy,
     fontWeight: '800',
+    letterSpacing: -0.4,
     textAlign: 'center',
   },
   subtitle: {
@@ -513,35 +686,107 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: spacing.xxs,
     marginBottom: spacing.lg,
-    lineHeight: 19,
+    lineHeight: 20,
   },
-  form: { gap: spacing.xxs },
-  inputOutline: { borderRadius: radius.md },
-  cta: { marginTop: spacing.xs, borderRadius: radius.md },
-  ctaContent: { minHeight: 48 },
-  ctaLabel: { fontWeight: '700', fontSize: 15 },
+  segmentedTrack: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: radius.md,
+    padding: 4,
+    marginBottom: spacing.lg,
+    gap: 4,
+  },
+  segmentTab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: radius.sm + 2,
+  },
+  segmentTabActive: {
+    backgroundColor: azColors.surface,
+    shadowColor: azColors.navy,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  segmentLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: azColors.muted,
+  },
+  segmentLabelActive: {
+    color: azColors.navy,
+    fontWeight: '700',
+  },
+  form: {
+    gap: spacing.sm,
+  },
+  input: {
+    backgroundColor: azColors.surface,
+  },
+  inputOutline: {
+    borderRadius: 14,
+  },
+  phoneAffix: {
+    color: azColors.navy,
+    fontWeight: '700',
+  },
+  helperText: {
+    marginTop: -spacing.xs,
+    paddingHorizontal: spacing.xxs,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: azColors.dangerSoft,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: azColors.danger,
+    fontWeight: '500',
+  },
+  cta: {
+    marginTop: spacing.xs,
+    borderRadius: 14,
+    shadowColor: azColors.accent,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  ctaContent: {
+    minHeight: 50,
+  },
+  ctaLabel: {
+    fontWeight: '700',
+    fontSize: 15,
+    letterSpacing: 0.2,
+  },
   rowActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: spacing.xs,
+    alignItems: 'center',
+    marginTop: spacing.xxs,
   },
-  dividerRow: {
+  trustFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    marginVertical: spacing.md,
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: spacing.lg,
   },
-  dividerLine: { flex: 1 },
-  dividerText: {
-    fontSize: 11,
-    fontWeight: '700',
+  trustText: {
+    fontSize: 12,
     color: azColors.muted,
-  },
-  switchBtn: {
-    borderRadius: radius.md,
-    borderColor: azColors.border,
-  },
-  switchBtnContent: {
-    minHeight: 44,
+    fontWeight: '500',
   },
 });

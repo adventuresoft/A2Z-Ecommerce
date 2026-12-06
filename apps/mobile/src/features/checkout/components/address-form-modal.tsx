@@ -1,16 +1,24 @@
-import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BackHandler,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import {
   Button,
-  Chip,
   Divider,
-  HelperText,
-  Modal,
   Portal,
   Switch,
   Text,
   TextInput,
 } from 'react-native-paper';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import {
   accountAddressesControllerCreateAddress,
@@ -23,6 +31,10 @@ import {
   type UserAddressResponseDto,
 } from '@repo/api-client';
 import { STALE_TIMES } from '@/shared/api/query-client';
+import {
+  SearchableSelect,
+  type SelectOption,
+} from '@/shared/components/searchable-select';
 import { azColors, radius, spacing } from '@/shared/theme';
 import { isValidBdPhone, normalizeBdPhone } from '@/shared/utils/bd-phone';
 
@@ -32,6 +44,15 @@ interface AddressFormModalProps {
   onDismiss: () => void;
   onSaved: (address: UserAddressResponseDto) => void;
 }
+
+const LABEL_PRESETS: Array<{
+  value: string;
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
+}> = [
+  { value: 'Home', icon: 'home-outline' },
+  { value: 'Office', icon: 'briefcase-outline' },
+  { value: 'Other', icon: 'map-marker-outline' },
+];
 
 function asStr(val: unknown): string {
   return typeof val === 'string' ? val : '';
@@ -53,6 +74,9 @@ export function AddressFormModal({
   onSaved,
 }: AddressFormModalProps) {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const pendingScrollToBottomRef = useRef(false);
 
   const [label, setLabel] = useState('Home');
   const [recipientName, setRecipientName] = useState('');
@@ -67,13 +91,16 @@ export function AddressFormModal({
   const [districtName, setDistrictName] = useState('');
   const [thanaId, setThanaId] = useState<number | undefined>(undefined);
   const [thanaName, setThanaName] = useState('');
+  const [postOfficeId, setPostOfficeId] = useState<number | undefined>(undefined);
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
     if (!visible) return;
     setErrorMsg(null);
+    setPostOfficeId(undefined);
     if (editingAddress) {
       setLabel(asStr(editingAddress.label) || 'Home');
       setRecipientName(editingAddress.recipientName);
@@ -103,6 +130,57 @@ export function AddressFormModal({
     }
   }, [visible, editingAddress]);
 
+  // Close full-screen address modal cleanly on Android hardware back press
+  useEffect(() => {
+    if (!visible) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onDismiss();
+      return true;
+    });
+    return () => sub.remove();
+  }, [visible, onDismiss]);
+
+  // Track keyboard height so bottom fields (street, postal code) always stay visible above keyboard
+  useEffect(() => {
+    if (!visible) {
+      setKeyboardHeight(0);
+      return;
+    }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [visible]);
+
+  useEffect(() => {
+    if (keyboardHeight > 0 && pendingScrollToBottomRef.current) {
+      pendingScrollToBottomRef.current = false;
+      const timer = setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 60);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [keyboardHeight]);
+
+  const scrollToBottomField = useCallback(() => {
+    pendingScrollToBottomRef.current = true;
+    if (keyboardHeight > 0) {
+      pendingScrollToBottomRef.current = false;
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 60);
+    }
+  }, [keyboardHeight]);
+
   const divisionsQuery = useLocationsControllerGetDivisions({
     query: { enabled: visible, staleTime: STALE_TIMES.LOCATIONS },
   });
@@ -130,7 +208,95 @@ export function AddressFormModal({
   const thanas = thanasQuery.data?.data ?? [];
   const postOffices = postOfficesQuery.data?.data ?? [];
 
+  const divisionOptions = useMemo<SelectOption<number>[]>(
+    () =>
+      divisions.map((div) => ({
+        value: div.id,
+        label: div.name,
+        subtitle: asStr(div.bnName) || undefined,
+        testID: `address.division.${div.name}`,
+      })),
+    [divisions],
+  );
+
+  const districtOptions = useMemo<SelectOption<number>[]>(
+    () =>
+      districts.map((dist) => ({
+        value: dist.id,
+        label: dist.name,
+        subtitle: asStr(dist.bnName) || undefined,
+        testID: `address.district.${dist.name}`,
+      })),
+    [districts],
+  );
+
+  const thanaOptions = useMemo<SelectOption<number>[]>(
+    () =>
+      thanas.map((th) => ({
+        value: th.id,
+        label: th.name,
+        subtitle: asStr(th.bnName) || undefined,
+        testID: `address.thana.${th.name}`,
+      })),
+    [thanas],
+  );
+
+  const postOfficeOptions = useMemo<SelectOption<number>[]>(
+    () =>
+      postOffices.map((po) => {
+        const poName = asStr(po.name) || `Post Office #${po.id}`;
+        const poCode = asStr(po.postalCode);
+        const bnName = asStr(po.bnName);
+        return {
+          value: po.id,
+          label: poCode ? `${poName} (${poCode})` : poName,
+          subtitle: bnName || (poCode ? `Postal Code: ${poCode}` : undefined),
+        };
+      }),
+    [postOffices],
+  );
+
+  const handleSelectDivision = useCallback((opt: SelectOption<number>) => {
+    setDivisionId(opt.value);
+    setDivisionName(opt.label);
+    setDistrictId(undefined);
+    setDistrictName('');
+    setThanaId(undefined);
+    setThanaName('');
+    setPostOfficeId(undefined);
+    setErrorMsg(null);
+  }, []);
+
+  const handleSelectDistrict = useCallback((opt: SelectOption<number>) => {
+    setDistrictId(opt.value);
+    setDistrictName(opt.label);
+    setThanaId(undefined);
+    setThanaName('');
+    setPostOfficeId(undefined);
+    setErrorMsg(null);
+  }, []);
+
+  const handleSelectThana = useCallback((opt: SelectOption<number>) => {
+    setThanaId(opt.value);
+    setThanaName(opt.label);
+    setPostOfficeId(undefined);
+    setErrorMsg(null);
+  }, []);
+
+  const handleSelectPostOffice = useCallback(
+    (opt: SelectOption<number>) => {
+      setPostOfficeId(opt.value);
+      const matched = postOffices.find((po) => po.id === opt.value);
+      const poCode = asStr(matched?.postalCode);
+      if (poCode) {
+        setPostalCode(poCode);
+      }
+    },
+    [postOffices],
+  );
+
   const handleSave = async () => {
+    Keyboard.dismiss();
     const cleanPhone = normalizeBdPhone(phone);
     if (!recipientName.trim()) {
       setErrorMsg('Recipient name is required');
@@ -140,12 +306,12 @@ export function AddressFormModal({
       setErrorMsg('Enter a valid 11-digit BD mobile number (01XXXXXXXXX)');
       return;
     }
-    if (!streetAddress.trim()) {
-      setErrorMsg('Street address is required');
-      return;
-    }
     if (!districtName.trim()) {
       setErrorMsg('Select a Division and District');
+      return;
+    }
+    if (!streetAddress.trim()) {
+      setErrorMsg('Street address is required');
       return;
     }
     if (!postalCode.trim()) {
@@ -195,236 +361,438 @@ export function AddressFormModal({
     }
   };
 
+  if (!visible) return null;
+
+  const locationsUnavailable =
+    !divisionsQuery.isLoading && divisions.length === 0;
+
   return (
     <Portal>
-      <Modal
-        visible={visible}
-        onDismiss={onDismiss}
-        contentContainerStyle={styles.modal}
-      >
-        <View style={styles.header}>
-          <Text variant="titleMedium" style={styles.title}>
-            {editingAddress ? 'Edit Address' : t('checkout.addAddress')}
-          </Text>
-          <Button compact onPress={onDismiss}>
-            {t('app.cancel')}
-          </Button>
+      <View style={styles.fullScreenContainer}>
+        {/* Full-Height Safe-Area Header */}
+        <View
+          style={[
+            styles.header,
+            { paddingTop: Math.max(insets.top, spacing.sm) + spacing.xs },
+          ]}
+        >
+          <View style={styles.headerTitleWrap}>
+            <View style={styles.headerIconBadge}>
+              <MaterialCommunityIcons
+                name="map-marker-plus-outline"
+                size={20}
+                color={azColors.primary}
+              />
+            </View>
+            <View>
+              <Text variant="titleMedium" style={styles.title}>
+                {editingAddress ? 'Edit Address' : t('checkout.addAddress')}
+              </Text>
+              <Text style={styles.headerSubtitle}>
+                Bangladesh delivery details
+              </Text>
+            </View>
+          </View>
+          <Pressable
+            onPress={() => {
+              Keyboard.dismiss();
+              onDismiss();
+            }}
+            style={({ pressed }) => [
+              styles.closeBtn,
+              pressed ? styles.closeBtnPressed : null,
+            ]}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t('app.cancel')}
+          >
+            <MaterialCommunityIcons name="close" size={18} color={azColors.navy} />
+          </Pressable>
         </View>
         <Divider />
 
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-          <View style={styles.chipRow}>
-            {['Home', 'Office', 'Other'].map((preset) => (
-              <Chip
-                key={preset}
-                selected={label === preset}
-                onPress={() => setLabel(preset)}
-              >
-                {preset}
-              </Chip>
-            ))}
-          </View>
-
-          <TextInput
-            testID="address.recipientNameInput"
-            mode="outlined"
-            label={t('auth.nameLabel')}
-            value={recipientName}
-            onChangeText={setRecipientName}
-          />
-          <TextInput
-            testID="address.phoneInput"
-            mode="outlined"
-            label={t('auth.phoneLabel')}
-            placeholder="01XXXXXXXXX"
-            keyboardType="phone-pad"
-            value={phone}
-            onChangeText={setPhone}
-          />
-
-          {/* Division Cascade */}
-          <Text variant="labelLarge" style={styles.fieldLabel}>
-            Division
-          </Text>
-          <View style={styles.chipRow}>
-            {divisions.map((div) => (
-              <Chip
-                key={div.id}
-                testID={`address.division.${div.name}`}
-                selected={divisionId === div.id}
-                onPress={() => {
-                  setDivisionId(div.id);
-                  setDivisionName(div.name);
-                  setDistrictId(undefined);
-                  setDistrictName('');
-                  setThanaId(undefined);
-                  setThanaName('');
-                }}
-              >
-                {div.name}
-              </Chip>
-            ))}
-          </View>
-
-          {/* District Cascade */}
-          {divisionId && districts.length > 0 ? (
-            <>
-              <Text variant="labelLarge" style={styles.fieldLabel}>
-                District
-              </Text>
-              <View style={styles.chipRow}>
-                {districts.slice(0, 20).map((dist) => (
-                  <Chip
-                    key={dist.id}
-                    testID={`address.district.${dist.name}`}
-                    selected={districtId === dist.id}
-                    onPress={() => {
-                      setDistrictId(dist.id);
-                      setDistrictName(dist.name);
-                      setThanaId(undefined);
-                      setThanaName('');
-                    }}
-                  >
-                    {dist.name}
-                  </Chip>
-                ))}
-              </View>
-            </>
-          ) : null}
-
-          {/* Thana Cascade */}
-          {districtId && thanas.length > 0 ? (
-            <>
-              <Text variant="labelLarge" style={styles.fieldLabel}>
-                Thana / Upazila
-              </Text>
-              <View style={styles.chipRow}>
-                {thanas.slice(0, 24).map((th) => (
-                  <Chip
-                    key={th.id}
-                    selected={thanaId === th.id}
-                    onPress={() => {
-                      setThanaId(th.id);
-                      setThanaName(th.name);
-                    }}
-                  >
-                    {th.name}
-                  </Chip>
-                ))}
-              </View>
-            </>
-          ) : null}
-
-          {/* Post Office Auto-Fill */}
-          {thanaId && postOffices.length > 0 ? (
-            <>
-              <Text variant="labelLarge" style={styles.fieldLabel}>
-                Post Office (Auto-fills Postal Code)
-              </Text>
-              <View style={styles.chipRow}>
-                {postOffices.slice(0, 15).map((po) => {
-                  const poName = asStr(po.name) || `Post Office #${po.id}`;
-                  const poCode = asStr(po.postalCode);
-                  return (
-                    <Chip
-                      key={po.id}
-                      selected={Boolean(poCode) && postalCode === poCode}
-                      onPress={() => {
-                        if (poCode) setPostalCode(poCode);
-                      }}
-                    >
-                      {poCode ? `${poName} (${poCode})` : poName}
-                    </Chip>
-                  );
-                })}
-              </View>
-            </>
-          ) : null}
-
-          {/* Manual City fallback if locations unavailable */}
-          {!districtId ? (
-            <TextInput
-              testID="address.cityInput"
-              mode="outlined"
-              label="City / District"
-              value={districtName}
-              onChangeText={setDistrictName}
-            />
-          ) : null}
-
-          <TextInput
-            testID="address.streetInput"
-            mode="outlined"
-            label="House, Road, Block & Area"
-            value={streetAddress}
-            onChangeText={setStreetAddress}
-            multiline
-          />
-          <TextInput
-            testID="address.postalCodeInput"
-            mode="outlined"
-            label="Postal Code"
-            keyboardType="number-pad"
-            value={postalCode}
-            onChangeText={setPostalCode}
-          />
-
-          <View style={styles.switchRow}>
-            <Text variant="bodyMedium" style={styles.switchLabel}>
-              Set as default shipping address
-            </Text>
-            <Switch value={isDefaultShipping} onValueChange={setIsDefaultShipping} />
-          </View>
-
-          {errorMsg ? (
-            <HelperText type="error" visible>
-              {errorMsg}
-            </HelperText>
-          ) : null}
-
-          <Button
-            testID="address.saveButton"
-            mode="contained"
-            loading={saving}
-            disabled={saving}
-            onPress={() => void handleSave()}
-            contentStyle={styles.saveContent}
-            style={styles.saveBtn}
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <ScrollView
+            ref={scrollViewRef}
+            style={styles.flex}
+            contentContainerStyle={[
+              styles.body,
+              {
+                paddingBottom:
+                  Math.max(insets.bottom, spacing.lg) +
+                  (keyboardHeight > 0 ? keyboardHeight + spacing.xl : spacing.lg),
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
-            {t('app.save')}
-          </Button>
-        </ScrollView>
-      </Modal>
+            {/* Address Label Pills */}
+            <View style={styles.presetRow}>
+              {LABEL_PRESETS.map((preset) => {
+                const active = label === preset.value;
+                return (
+                  <Pressable
+                    key={preset.value}
+                    onPress={() => setLabel(preset.value)}
+                    style={[
+                      styles.presetPill,
+                      active ? styles.presetPillActive : null,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <MaterialCommunityIcons
+                      name={preset.icon}
+                      size={15}
+                      color={active ? azColors.primary : azColors.muted}
+                    />
+                    <Text
+                      style={[
+                        styles.presetText,
+                        active ? styles.presetTextActive : null,
+                      ]}
+                    >
+                      {preset.value}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* Contact Details */}
+            <TextInput
+              testID="address.recipientNameInput"
+              mode="outlined"
+              label={t('auth.nameLabel')}
+              value={recipientName}
+              onChangeText={setRecipientName}
+              outlineColor={azColors.border}
+              activeOutlineColor={azColors.primary}
+              outlineStyle={styles.inputOutline}
+              style={styles.input}
+            />
+            <TextInput
+              testID="address.phoneInput"
+              mode="outlined"
+              label={t('auth.phoneLabel')}
+              placeholder="01XXXXXXXXX"
+              keyboardType="phone-pad"
+              value={phone}
+              onChangeText={setPhone}
+              outlineColor={azColors.border}
+              activeOutlineColor={azColors.primary}
+              outlineStyle={styles.inputOutline}
+              style={styles.input}
+            />
+
+            {/* Location Select Boxes (Division -> District -> Thana) */}
+            <View style={styles.locationCard}>
+              <View style={styles.sectionHeader}>
+                <MaterialCommunityIcons
+                  name="map-outline"
+                  size={15}
+                  color={azColors.primary}
+                />
+                <Text style={styles.sectionHeading}>DELIVERY LOCATION</Text>
+              </View>
+
+              <SearchableSelect
+                testID="address.divisionSelect"
+                label="Division"
+                required
+                placeholder="Select division"
+                searchPlaceholder="Search division (e.g. Dhaka, Chattogram)..."
+                value={divisionId}
+                displayValue={divisionName}
+                options={divisionOptions}
+                onSelect={handleSelectDivision}
+                loading={divisionsQuery.isLoading}
+                disabled={locationsUnavailable}
+                icon="map-legend"
+              />
+
+              <SearchableSelect
+                testID="address.districtSelect"
+                label="District"
+                required
+                placeholder="Select district"
+                searchPlaceholder="Search district..."
+                value={districtId}
+                displayValue={districtName}
+                options={districtOptions}
+                onSelect={handleSelectDistrict}
+                loading={Boolean(divisionId) && districtsQuery.isLoading}
+                disabled={!divisionId}
+                disabledHint="Select division first"
+                icon="city-variant-outline"
+              />
+
+              <SearchableSelect
+                testID="address.thanaSelect"
+                label="Thana / Upazila"
+                placeholder="Select thana or upazila"
+                searchPlaceholder="Search thana or upazila..."
+                value={thanaId}
+                displayValue={thanaName}
+                options={thanaOptions}
+                onSelect={handleSelectThana}
+                loading={Boolean(districtId) && thanasQuery.isLoading}
+                disabled={!districtId}
+                disabledHint="Select district first"
+                icon="map-marker-radius-outline"
+              />
+
+              {thanaId && (postOffices.length > 0 || postOfficesQuery.isLoading) ? (
+                <SearchableSelect
+                  testID="address.postOfficeSelect"
+                  label="Post Office (Optional)"
+                  placeholder="Auto-fill postal code"
+                  searchPlaceholder="Search post office or postal code..."
+                  value={postOfficeId}
+                  options={postOfficeOptions}
+                  onSelect={handleSelectPostOffice}
+                  loading={postOfficesQuery.isLoading}
+                  icon="mailbox-outline"
+                />
+              ) : null}
+            </View>
+
+            {/* Manual City fallback only if locations API is unavailable */}
+            {locationsUnavailable ? (
+              <TextInput
+                testID="address.cityInput"
+                mode="outlined"
+                label="City / District"
+                value={districtName}
+                onChangeText={setDistrictName}
+                outlineColor={azColors.border}
+                activeOutlineColor={azColors.primary}
+                outlineStyle={styles.inputOutline}
+                style={styles.input}
+              />
+            ) : null}
+
+            <TextInput
+              testID="address.streetInput"
+              mode="outlined"
+              label="House, Road, Block & Area"
+              value={streetAddress}
+              onChangeText={setStreetAddress}
+              onFocus={scrollToBottomField}
+              multiline
+              outlineColor={azColors.border}
+              activeOutlineColor={azColors.primary}
+              outlineStyle={styles.inputOutline}
+              style={styles.input}
+            />
+            <TextInput
+              testID="address.postalCodeInput"
+              mode="outlined"
+              label="Postal Code"
+              keyboardType="number-pad"
+              value={postalCode}
+              onChangeText={setPostalCode}
+              onFocus={scrollToBottomField}
+              outlineColor={azColors.border}
+              activeOutlineColor={azColors.primary}
+              outlineStyle={styles.inputOutline}
+              style={styles.input}
+            />
+
+            <View style={styles.switchRow}>
+              <Text variant="bodyMedium" style={styles.switchLabel}>
+                Set as default shipping address
+              </Text>
+              <Switch
+                value={isDefaultShipping}
+                onValueChange={setIsDefaultShipping}
+                color={azColors.primary}
+              />
+            </View>
+
+            {errorMsg ? (
+              <View style={styles.errorBanner}>
+                <MaterialCommunityIcons
+                  name="alert-circle-outline"
+                  size={16}
+                  color={azColors.danger}
+                />
+                <Text style={styles.errorBannerText}>{errorMsg}</Text>
+              </View>
+            ) : null}
+
+            <Button
+              testID="address.saveButton"
+              mode="contained"
+              buttonColor={azColors.primary}
+              textColor="#FFFFFF"
+              loading={saving}
+              disabled={saving}
+              onPress={() => void handleSave()}
+              contentStyle={styles.saveContent}
+              labelStyle={styles.saveLabel}
+              style={styles.saveBtn}
+            >
+              {t('app.save')}
+            </Button>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
     </Portal>
   );
 }
 
 const styles = StyleSheet.create({
-  modal: {
+  flex: {
+    flex: 1,
+  },
+  fullScreenContainer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     backgroundColor: azColors.surface,
-    margin: spacing.md,
-    borderRadius: radius.lg,
-    maxHeight: '88%',
-    overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingBottom: spacing.sm + 2,
+    backgroundColor: azColors.surface,
   },
-  title: { color: azColors.navy, fontWeight: '700' },
-  body: { padding: spacing.md, gap: spacing.sm },
-  fieldLabel: { color: azColors.navy, fontWeight: '700', marginTop: 4 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  headerTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  headerIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: azColors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: {
+    color: azColors.navy,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    color: azColors.muted,
+    marginTop: 1,
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeBtnPressed: {
+    backgroundColor: '#E2E8F0',
+  },
+  body: {
+    padding: spacing.md,
+    gap: spacing.sm + 2,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+  },
+  presetPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1.5,
+    borderColor: azColors.border,
+  },
+  presetPillActive: {
+    backgroundColor: azColors.primarySoft,
+    borderColor: azColors.primary,
+  },
+  presetText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: azColors.muted,
+  },
+  presetTextActive: {
+    color: azColors.primary,
+    fontWeight: '700',
+  },
+  input: {
+    backgroundColor: azColors.surface,
+  },
+  inputOutline: {
+    borderRadius: 14,
+  },
+  locationCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: azColors.border,
+    padding: spacing.sm + 2,
+    gap: spacing.sm + 2,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 2,
+  },
+  sectionHeading: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    color: azColors.muted,
+  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: spacing.xs,
+    paddingHorizontal: 2,
   },
-  switchLabel: { color: azColors.navy },
-  saveBtn: { borderRadius: radius.md, marginTop: spacing.xs },
-  saveContent: { minHeight: 48 },
+  switchLabel: {
+    color: azColors.navy,
+    fontWeight: '600',
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: azColors.dangerSoft,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 13,
+    color: azColors.danger,
+    fontWeight: '500',
+  },
+  saveBtn: {
+    borderRadius: 14,
+    marginTop: spacing.xxs,
+  },
+  saveContent: {
+    minHeight: 50,
+  },
+  saveLabel: {
+    fontWeight: '700',
+    fontSize: 15,
+  },
 });

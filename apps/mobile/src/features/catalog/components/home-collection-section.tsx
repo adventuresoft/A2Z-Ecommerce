@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { Image } from 'expo-image';
@@ -68,7 +68,28 @@ function useCountdown(endDate?: string | null) {
   return { days: pad(days), hours: pad(hours), mins: pad(mins), secs: pad(secs) };
 }
 
-export function HomeCollectionSection({
+const CollectionCountdown = React.memo(function CollectionCountdown({
+  endDate,
+}: {
+  endDate?: string | null;
+}) {
+  const countdown = useCountdown(endDate);
+  if (!countdown) return null;
+
+  return (
+    <View style={styles.timerRow}>
+      <Text style={styles.timerBox}>{countdown.days}d</Text>
+      <Text style={styles.timerColon}>:</Text>
+      <Text style={styles.timerBox}>{countdown.hours}h</Text>
+      <Text style={styles.timerColon}>:</Text>
+      <Text style={styles.timerBox}>{countdown.mins}m</Text>
+      <Text style={styles.timerColon}>:</Text>
+      <Text style={styles.timerBox}>{countdown.secs}s</Text>
+    </View>
+  );
+});
+
+export const HomeCollectionSection = React.memo(function HomeCollectionSection({
   collection,
   wishlistedIds,
   seeAllLabel,
@@ -77,10 +98,12 @@ export function HomeCollectionSection({
   onToggleWishlist,
   onQuickAdd,
 }: HomeCollectionSectionProps) {
-  const products = collection.products ?? [];
-  const countdown = useCountdown(collection.endDate);
+  const cards = useMemo(
+    () => (collection.products ?? []).map((raw) => mapProductSummaryToCard(raw)),
+    [collection.products],
+  );
 
-  if (products.length === 0) {
+  if (cards.length === 0) {
     return null;
   }
 
@@ -124,17 +147,7 @@ export function HomeCollectionSection({
                 </Text>
               </View>
 
-              {countdown ? (
-                <View style={styles.timerRow}>
-                  <Text style={styles.timerBox}>{countdown.days}d</Text>
-                  <Text style={styles.timerColon}>:</Text>
-                  <Text style={styles.timerBox}>{countdown.hours}h</Text>
-                  <Text style={styles.timerColon}>:</Text>
-                  <Text style={styles.timerBox}>{countdown.mins}m</Text>
-                  <Text style={styles.timerColon}>:</Text>
-                  <Text style={styles.timerBox}>{countdown.secs}s</Text>
-                </View>
-              ) : null}
+              <CollectionCountdown endDate={collection.endDate} />
             </View>
 
             <Text variant="titleLarge" style={styles.promoTitle} numberOfLines={1}>
@@ -179,24 +192,21 @@ export function HomeCollectionSection({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.rail}
       >
-        {products.map((raw) => {
-          const card = mapProductSummaryToCard(raw);
-          return (
-            <View key={card.id} style={styles.cardWrap}>
-              <ProductCard
-                product={card}
-                isWishlisted={wishlistedIds.has(card.id)}
-                onPress={onPressProduct}
-                onToggleWishlist={onToggleWishlist}
-                onQuickAdd={onQuickAdd}
-              />
-            </View>
-          );
-        })}
+        {cards.map((card) => (
+          <View key={card.id} style={styles.cardWrap}>
+            <ProductCard
+              product={card}
+              isWishlisted={wishlistedIds.has(card.id)}
+              onPress={onPressProduct}
+              onToggleWishlist={onToggleWishlist}
+              onQuickAdd={onQuickAdd}
+            />
+          </View>
+        ))}
       </ScrollView>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   section: {

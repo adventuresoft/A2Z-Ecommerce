@@ -9,6 +9,7 @@ import {
   brandsPublicControllerFindAll,
   categoriesPublicControllerGetBrowseCatalog,
   collectionsPublicControllerGetHomeCollections,
+  configureApiClient,
   notificationsUserControllerGetUnreadCount,
   productsPublicControllerGetBySlug,
   productsPublicControllerGetCurated,
@@ -181,7 +182,8 @@ export function HomeScreen() {
   const isRefreshing =
     curatedQ.isRefetching || collectionsQ.isRefetching || homeBrandsQ.isRefetching;
 
-  const onRefresh = () => {
+  const onRefresh = useCallback(() => {
+    configureApiClient({ baseUrl: env.API_URL });
     void Promise.all([
       settingsQ.refetch(),
       categoriesQ.refetch(),
@@ -189,7 +191,7 @@ export function HomeScreen() {
       collectionsQ.refetch(),
       homeBrandsQ.refetch(),
     ]);
-  };
+  }, [categoriesQ, collectionsQ, curatedQ, homeBrandsQ, settingsQ]);
 
   const handlePressProduct = useCallback(
     (slug: string) => router.push(`/product/${slug}` as never),
@@ -318,16 +320,13 @@ export function HomeScreen() {
           <ProductGridSkeleton count={4} />
         ) : (
           <>
-            {collectionsQ.isError && collections.length === 0 ? (
+            {(collectionsQ.isError || curatedQ.isError) && collections.length === 0 ? (
               <Surface style={styles.errorBox} elevation={0}>
                 <Text variant="bodyMedium" style={styles.errorText}>
                   {t('common.errorOccurred', { defaultValue: 'Could not load collections. Check your server connection.' })}
                 </Text>
                 <Pressable
-                  onPress={() => {
-                    void collectionsQ.refetch();
-                    void curatedQ.refetch();
-                  }}
+                  onPress={onRefresh}
                   style={styles.retryBtn}
                 >
                   <Text style={styles.retryText}>
