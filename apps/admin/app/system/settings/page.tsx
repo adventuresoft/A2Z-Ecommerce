@@ -137,7 +137,9 @@ export default function StoreSettingsPage() {
     if (activeTab === "HERO_BANNERS") {
       return (
         (formValues["storefront.hero_banners"] || "[]") !==
-        (initialValues["storefront.hero_banners"] || "[]")
+          (initialValues["storefront.hero_banners"] || "[]") ||
+        (formValues["storefront.hero_side_banners"] || "[]") !==
+          (initialValues["storefront.hero_side_banners"] || "[]")
       );
     }
     return activeSettings.some(
@@ -164,6 +166,8 @@ export default function StoreSettingsPage() {
     if (activeTab === "HERO_BANNERS") {
       updated["storefront.hero_banners"] =
         initialValues["storefront.hero_banners"] ?? "[]";
+      updated["storefront.hero_side_banners"] =
+        initialValues["storefront.hero_side_banners"] ?? "[]";
     } else {
       for (const s of activeSettings) {
         updated[s.key] = initialValues[s.key] ?? s.value;
@@ -183,13 +187,22 @@ export default function StoreSettingsPage() {
     try {
       const changedItems: SettingItemUpdate[] = [];
       if (activeTab === "HERO_BANNERS") {
-        const val = formValues["storefront.hero_banners"] || "[]";
-        if (val !== (initialValues["storefront.hero_banners"] || "[]")) {
+        const heroVal = formValues["storefront.hero_banners"] || "[]";
+        if (heroVal !== (initialValues["storefront.hero_banners"] || "[]")) {
           changedItems.push({
             key: "storefront.hero_banners",
-            value: val,
+            value: heroVal,
             isPublic: true,
-            description: "Storefront homepage hero carousel slides",
+            description: "Storefront homepage hero carousel slides (image/GIF)",
+          });
+        }
+        const sideVal = formValues["storefront.hero_side_banners"] || "[]";
+        if (sideVal !== (initialValues["storefront.hero_side_banners"] || "[]")) {
+          changedItems.push({
+            key: "storefront.hero_side_banners",
+            value: sideVal,
+            isPublic: true,
+            description: "Storefront homepage right side promo banners (2 slots, image/GIF)",
           });
         }
       } else {
@@ -350,7 +363,9 @@ export default function StoreSettingsPage() {
               const tabHasUnsaved =
                 tab.key === "HERO_BANNERS"
                   ? (formValues["storefront.hero_banners"] || "[]") !==
-                    (initialValues["storefront.hero_banners"] || "[]")
+                      (initialValues["storefront.hero_banners"] || "[]") ||
+                    (formValues["storefront.hero_side_banners"] || "[]") !==
+                      (initialValues["storefront.hero_side_banners"] || "[]")
                   : tabSettings.some(
                       (s) => formValues[s.key] !== initialValues[s.key],
                     );
@@ -406,7 +421,9 @@ export default function StoreSettingsPage() {
           {activeTab === "HERO_BANNERS" ? (
             <HeroBannersManager
               bannersJson={formValues["storefront.hero_banners"] || initialValues["storefront.hero_banners"] || "[]"}
+              sideBannersJson={formValues["storefront.hero_side_banners"] || initialValues["storefront.hero_side_banners"] || "[]"}
               onChange={(updatedJson) => handleInputChange("storefront.hero_banners", updatedJson)}
+              onSideBannersChange={(updatedJson) => handleInputChange("storefront.hero_side_banners", updatedJson)}
               onSave={handleSaveActiveTab}
               saving={saving}
             />

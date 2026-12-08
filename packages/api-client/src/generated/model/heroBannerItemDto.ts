@@ -9,19 +9,23 @@
 export interface HeroBannerItemDto {
   /** Unique identifier for the banner slide */
   id: string;
-  /** Primary headline banner title */
-  title: string;
-  /** Subheading or promotional tagline */
+  /** Optional accessible alt text / admin label */
+  altText?: string;
+  /** Legacy optional title */
+  title?: string;
+  /** Legacy optional subtitle */
   subtitle?: string;
-  /** Banner background/hero image URL */
+  /** Desktop hero banner image/GIF URL (16:9, recommended 1200x675) */
   imageUrl: string;
-  /** Optional mobile-optimized hero banner image URL */
+  /** Optional tablet-optimized hero banner image/GIF URL (16:7, recommended 1024x450) */
+  tabletImageUrl?: string;
+  /** Optional mobile-optimized hero banner image/GIF URL (16:9, recommended 800x450) */
   mobileImageUrl?: string;
-  /** Primary call-to-action button label */
+  /** Legacy optional CTA text */
   ctaText?: string;
   /** Target URL when banner is clicked */
   linkUrl?: string;
-  /** Badge pill text */
+  /** Legacy optional badge text */
   badgeText?: string;
   /** Display order priority */
   sortOrder: number;

@@ -2,9 +2,11 @@ import { Product } from "../data/mock-catalog";
 
 export interface PublicHeroBannerItem {
   id: string;
-  title: string;
+  altText?: string | null;
+  title?: string | null;
   subtitle?: string | null;
   imageUrl: string;
+  tabletImageUrl?: string | null;
   mobileImageUrl?: string | null;
   ctaText?: string | null;
   linkUrl?: string | null;
@@ -14,8 +16,18 @@ export interface PublicHeroBannerItem {
   isActive: boolean;
 }
 
+export interface PublicHeroSideBannerItem {
+  id: string;
+  imageUrl: string;
+  altText?: string | null;
+  linkUrl?: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
 export interface PublicSettingsResponse {
   heroBanners?: PublicHeroBannerItem[];
+  heroSideBanners?: PublicHeroSideBannerItem[];
   [key: string]: any;
 }
 

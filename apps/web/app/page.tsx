@@ -74,8 +74,11 @@ export default function HomePage() {
 
   return (
     <StorefrontShell>
-      {/* 1. Interactive Hero Carousel with Dynamic Settings / Banners */}
-      <HeroSlider banners={publicSettings?.heroBanners} />
+      {/* 1. Interactive Image/GIF Hero Carousel + 2 Side Promo Banners */}
+      <HeroSlider
+        banners={publicSettings?.heroBanners}
+        sideBanners={publicSettings?.heroSideBanners}
+      />
 
       {/* 1.5. Storefront Value Propositions Strip (right below Hero Slider) */}
       <TrustStrip settings={publicSettings ?? undefined} />

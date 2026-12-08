@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  Animated,
+  Easing,
   FlatList,
   Pressable,
   StyleSheet,
@@ -9,69 +11,76 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { Text } from 'react-native-paper';
 import { Image } from 'expo-image';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { resolveMediaUrl, type HeroBannerItemDto } from '@repo/api-client';
+import {
+  resolveMediaUrl,
+  type HeroBannerItemDto,
+  type HeroSideBannerItemDto,
+} from '@repo/api-client';
 import { env } from '@/shared/config/env';
-import { azColors, radius, spacing } from '@/shared/theme';
+import { azColors, spacing } from '@/shared/theme';
 
 const CARD_HORIZONTAL_MARGIN = spacing.md;
-const CARD_HEIGHT = 224;
+const AUTOPLAY_INTERVAL_MS = 5000;
 
-/**
- * Default left-slider banners matching Web's HERO_SLIDES when Admin
- * `storefront.hero_banners` is not configured or returns no active items.
- */
+const isGifUrl = (url?: string | null) =>
+  !!url && /\.gif(\?.*)?$/i.test(url.trim());
+
 const DEFAULT_MOBILE_HERO_BANNERS: HeroBannerItemDto[] = [
   {
-    id: 'default-slide-1',
-    title: 'BEST TECH. BEST DEALS.',
-    subtitle:
-      'Upgrade your lifestyle with the latest laptops, gaming rigs, and audio gear at unbeatable prices.',
-    badgeText: 'Up to 40% Off',
-    ctaText: 'Shop Flash Deals',
+    id: 'default-hero-1',
+    altText: 'Featured tech deals',
     linkUrl: '/flash-sale',
     imageUrl:
-      'https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=800&h=450&q=85',
     isActive: true,
     sortOrder: 0,
   },
   {
-    id: 'default-slide-2',
-    title: 'Next-Gen Audio - Premium Headsets & Gear',
-    subtitle:
-      'Experience studio-grade acoustic clarity, active noise cancellation, and all-day comfort with our curated audiophile selection.',
-    badgeText: 'Studio Grade ANC',
-    ctaText: 'Explore Audio',
+    id: 'default-hero-2',
+    altText: 'Premium audio collection',
     linkUrl: '/categories',
     imageUrl:
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&h=450&q=85',
     isActive: true,
     sortOrder: 1,
   },
+];
+
+const DEFAULT_MOBILE_SIDE_BANNERS: HeroSideBannerItemDto[] = [
   {
-    id: 'default-slide-3',
-    title: 'High-Performance Workstations & Ultrabooks',
-    subtitle:
-      'Power up your productivity with Apple Silicon M3, OLED ultrawide monitors, and ergonomic wireless accessories.',
-    badgeText: 'Official Warranty',
-    ctaText: 'Discover Laptops',
-    linkUrl: '/search',
+    id: 'default-side-1',
+    altText: 'Mega flash deals',
     imageUrl:
-      'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?auto=format&fit=crop&w=600&h=340&q=85',
+    linkUrl: '/flash-sale',
+    sortOrder: 0,
     isActive: true,
-    sortOrder: 2,
+  },
+  {
+    id: 'default-side-2',
+    altText: 'Hire Verified Local Freelancers & Experts',
+    imageUrl: '/uploads/banners/side-banner-freelance.gif',
+    linkUrl: '/shop',
+    sortOrder: 1,
+    isActive: true,
   },
 ];
 
 interface HomeHeroSliderProps {
   banners: HeroBannerItemDto[];
+  sideBanners?: HeroSideBannerItemDto[];
   isLoading?: boolean;
   onNavigateLink: (rawLink?: string | null) => void;
 }
 
-function HeroSliderSkeleton({ slideWidth }: { slideWidth: number }) {
+function HeroSliderSkeleton({
+  slideWidth,
+  slideHeight,
+}: {
+  slideWidth: number;
+  slideHeight: number;
+}) {
   return (
     <View
       style={styles.wrapper}
@@ -79,19 +88,15 @@ function HeroSliderSkeleton({ slideWidth }: { slideWidth: number }) {
       accessibilityState={{ busy: true }}
       accessibilityLabel="Loading featured promotions"
     >
-      <View style={[styles.skeletonCard, { width: slideWidth }]}>
-        <View style={styles.skeletonBadge} />
-        <View style={styles.skeletonTitle} />
-        <View style={styles.skeletonTitleShort} />
-        <View style={styles.skeletonFooter}>
-          <View style={styles.skeletonCta} />
-          <View style={styles.skeletonTrust} />
-        </View>
-      </View>
-      <View style={styles.dotsRow}>
-        <View style={[styles.dot, styles.dotActive, styles.skeletonDot]} />
-        <View style={[styles.dot, styles.dotIdle]} />
-        <View style={[styles.dot, styles.dotIdle]} />
+      <View
+        style={[
+          styles.skeletonHero,
+          { width: slideWidth, height: slideHeight },
+        ]}
+      />
+      <View style={styles.sideGrid}>
+        <View style={styles.skeletonSideCard} />
+        <View style={styles.skeletonSideCard} />
       </View>
     </View>
   );
@@ -100,95 +105,175 @@ function HeroSliderSkeleton({ slideWidth }: { slideWidth: number }) {
 function HeroSlideCard({
   banner,
   slideWidth,
+  slideHeight,
   onPress,
 }: {
   banner: HeroBannerItemDto;
   slideWidth: number;
+  slideHeight: number;
   onPress: () => void;
 }) {
-  const preferredUrl = banner.mobileImageUrl?.trim() || banner.imageUrl;
-  const mediumUri = resolveMediaUrl(preferredUrl, env.API_ORIGIN, 'medium');
+  // Mobile App auto-fallback chain: Mobile -> Tablet -> Desktop
+  const preferredUrl =
+    banner.mobileImageUrl?.trim() ||
+    banner.tabletImageUrl?.trim() ||
+    banner.imageUrl;
+
+  const isGif = isGifUrl(preferredUrl);
+  const mediumUri = resolveMediaUrl(
+    preferredUrl,
+    env.API_ORIGIN,
+    isGif ? 'original' : 'medium',
+  );
   const originalUri = resolveMediaUrl(preferredUrl, env.API_ORIGIN, 'original');
-  const [useOriginal, setUseOriginal] = useState(false);
+  const [useOriginal, setUseOriginal] = useState(isGif);
 
   const imageUri = useOriginal ? originalUri : mediumUri;
-  const cleanBadge = (banner.badgeText || 'Featured Deal')
-    .replace(/^[^\w\d\s]+\s*/, '')
-    .trim();
-  const ctaLabel = banner.ctaText?.trim() || 'Explore Now';
+  const hasLink = !!banner.linkUrl?.trim();
+  const label = banner.altText?.trim() || banner.title?.trim() || 'Featured promotion';
+
+  const mediaContent = imageUri ? (
+    <Image
+      source={{ uri: imageUri }}
+      contentFit="cover"
+      cachePolicy="memory-disk"
+      transition={isGif ? 0 : 200}
+      autoplay={isGif}
+      style={styles.bgImage}
+      onError={() => {
+        if (!useOriginal && originalUri && originalUri !== mediumUri) {
+          setUseOriginal(true);
+        }
+      }}
+    />
+  ) : null;
+
+  if (!hasLink) {
+    return (
+      <View
+        style={[styles.card, { width: slideWidth, height: slideHeight }]}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={label}
+      >
+        {mediaContent}
+      </View>
+    );
+  }
 
   return (
     <Pressable
       style={({ pressed }) => [
         styles.card,
-        { width: slideWidth },
+        { width: slideWidth, height: slideHeight },
         pressed && styles.cardPressed,
       ]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${banner.title}. ${ctaLabel}`}
+      accessibilityLabel={label}
       accessibilityHint="Opens featured promotion"
     >
-      {imageUri ? (
-        <Image
-          source={{ uri: imageUri }}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-          transition={200}
-          style={styles.bgImage}
-          onError={() => {
-            if (!useOriginal && originalUri && originalUri !== mediumUri) {
-              setUseOriginal(true);
-            }
-          }}
-        />
-      ) : null}
+      {mediaContent}
+    </Pressable>
+  );
+}
 
-      {/* Layered dark studio scrim: lets product photography breathe on top while keeping text >= 4.5:1 */}
-      <View style={styles.scrimTop} />
-      <View style={styles.scrimBottom} />
+function SideBannerCard({
+  banner,
+  onPress,
+}: {
+  banner: HeroSideBannerItemDto;
+  onPress: () => void;
+}) {
+  const isGif = isGifUrl(banner.imageUrl);
+  const mediumUri = resolveMediaUrl(
+    banner.imageUrl,
+    env.API_ORIGIN,
+    isGif ? 'original' : 'medium',
+  );
+  const originalUri = resolveMediaUrl(banner.imageUrl, env.API_ORIGIN, 'original');
+  const [useOriginal, setUseOriginal] = useState(isGif);
 
-      <View style={styles.content}>
-        <View style={styles.badgePill}>
-          <MaterialCommunityIcons name="star-four-points" size={12} color="#F59E0B" />
-          <Text style={styles.badgeText} numberOfLines={1}>
-            {cleanBadge}
-          </Text>
-        </View>
+  const imageUri = useOriginal ? originalUri : mediumUri;
+  const hasLink = !!banner.linkUrl?.trim();
+  const label = banner.altText?.trim() || 'Promotional banner';
 
-        <Text variant="headlineSmall" style={styles.title} numberOfLines={2}>
-          {banner.title}
-        </Text>
+  const mediaContent = imageUri ? (
+    <Image
+      source={{ uri: imageUri }}
+      contentFit="cover"
+      cachePolicy="memory-disk"
+      transition={isGif ? 0 : 200}
+      autoplay={isGif}
+      style={styles.bgImage}
+      onError={() => {
+        if (!useOriginal && originalUri && originalUri !== mediumUri) {
+          setUseOriginal(true);
+        }
+      }}
+    />
+  ) : null;
 
-        <View style={styles.bottomRow}>
-          <View style={styles.ctaPill}>
-            <Text style={styles.ctaText}>{ctaLabel}</Text>
-            <MaterialCommunityIcons name="arrow-right" size={15} color="#FFFFFF" />
-          </View>
-
-          <View style={styles.trustMicro}>
-            <MaterialCommunityIcons name="shield-check-outline" size={14} color={azColors.disabled} />
-            <Text style={styles.trustMicroText}>Official Warranty</Text>
-          </View>
-        </View>
+  if (!hasLink) {
+    return (
+      <View
+        style={styles.sideCard}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={label}
+      >
+        {mediaContent}
       </View>
+    );
+  }
+
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.sideCard, pressed && styles.cardPressed]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint="Opens promotion"
+    >
+      {mediaContent}
     </Pressable>
   );
 }
 
 export function HomeHeroSlider({
   banners,
-  isLoading = false,
+  sideBanners,
+  isLoading,
   onNavigateLink,
 }: HomeHeroSliderProps) {
-  const { width: screenWidth } = useWindowDimensions();
-  const slideWidth = Math.max(240, screenWidth - CARD_HORIZONTAL_MARGIN * 2);
-  const snapInterval = slideWidth + spacing.sm;
+  const { width } = useWindowDimensions();
+  const slideWidth = Math.max(260, width - CARD_HORIZONTAL_MARGIN * 2);
+  // Fixed 16:9 modern aspect ratio (matching recommended 800x450 mobile creative)
+  const slideHeight = Math.round((slideWidth * 9) / 16);
 
-  const listRef = useRef<FlatList<HeroBannerItemDto>>(null);
+  const flatListRef = useRef<FlatList<HeroBannerItemDto>>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const isDraggingRef = useRef(false);
+  const heroEnterOpacity = useRef(new Animated.Value(0)).current;
+  const heroEnterY = useRef(new Animated.Value(12)).current;
+  const sideEnterOpacity = useRef(new Animated.Value(0)).current;
+  const sideEnterY = useRef(new Animated.Value(14)).current;
+
+  const slides = useMemo(() => {
+    const active = banners
+      .filter((b) => b.isActive !== false && !!b.imageUrl?.trim())
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    return active.length > 0 ? active : DEFAULT_MOBILE_HERO_BANNERS;
+  }, [banners]);
+
+  const resolvedSideBanners = useMemo(() => {
+    const active = (sideBanners ?? [])
+      .filter((b) => b.isActive !== false && !!b.imageUrl?.trim())
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      .slice(0, 2);
+    return active.length > 0 ? active : DEFAULT_MOBILE_SIDE_BANNERS;
+  }, [sideBanners]);
 
   useEffect(() => {
     let mounted = true;
@@ -196,7 +281,7 @@ export function HomeHeroSlider({
       .then((enabled) => {
         if (mounted) setReduceMotion(enabled);
       })
-      .catch(() => {});
+      .catch(() => undefined);
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     return () => {
       mounted = false;
@@ -204,89 +289,161 @@ export function HomeHeroSlider({
     };
   }, []);
 
-  const visibleBanners = useMemo(() => {
-    const active = banners.filter((b) => b.isActive !== false);
-    return active.length > 0 ? active : DEFAULT_MOBILE_HERO_BANNERS;
-  }, [banners]);
-
   useEffect(() => {
-    setActiveIndex(0);
-  }, [visibleBanners.length]);
-
-  useEffect(() => {
-    if (visibleBanners.length <= 1 || isDragging || reduceMotion) return;
+    if (reduceMotion || slides.length <= 1) return;
     const timer = setInterval(() => {
+      if (isDraggingRef.current) return;
       setActiveIndex((prev) => {
-        const next = (prev + 1) % visibleBanners.length;
-        listRef.current?.scrollToIndex({ index: next, animated: true });
+        const next = (prev + 1) % slides.length;
+        flatListRef.current?.scrollToIndex({
+          index: next,
+          animated: true,
+        });
         return next;
       });
-    }, 5500);
+    }, AUTOPLAY_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [visibleBanners.length, isDragging, reduceMotion]);
+  }, [reduceMotion, slides.length]);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      heroEnterOpacity.setValue(1);
+      heroEnterY.setValue(0);
+      sideEnterOpacity.setValue(1);
+      sideEnterY.setValue(0);
+      return;
+    }
+    Animated.stagger(110, [
+      Animated.parallel([
+        Animated.timing(heroEnterOpacity, {
+          toValue: 1,
+          duration: 420,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(heroEnterY, {
+          toValue: 0,
+          duration: 420,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.parallel([
+        Animated.timing(sideEnterOpacity, {
+          toValue: 1,
+          duration: 420,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(sideEnterY, {
+          toValue: 0,
+          duration: 420,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+      ]),
+    ]).start();
+  }, [heroEnterOpacity, heroEnterY, reduceMotion, sideEnterOpacity, sideEnterY]);
 
   if (isLoading && banners.length === 0) {
-    return <HeroSliderSkeleton slideWidth={slideWidth} />;
+    return <HeroSliderSkeleton slideWidth={slideWidth} slideHeight={slideHeight} />;
   }
 
-  const handleMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+  const handleMomentumScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    isDraggingRef.current = false;
     const offsetX = e.nativeEvent.contentOffset.x;
-    const idx = Math.round(offsetX / snapInterval);
-    setActiveIndex(Math.max(0, Math.min(visibleBanners.length - 1, idx)));
-    setIsDragging(false);
-  };
-
-  const handleSelectSlide = (idx: number) => {
-    setActiveIndex(idx);
-    listRef.current?.scrollToIndex({ index: idx, animated: !reduceMotion });
+    const idx = Math.round(offsetX / (slideWidth + CARD_HORIZONTAL_MARGIN * 2));
+    if (idx >= 0 && idx < slides.length) {
+      setActiveIndex(idx);
+    }
   };
 
   return (
     <View style={styles.wrapper} testID="home.heroSlider">
-      <FlatList
-        ref={listRef}
-        data={visibleBanners}
-        keyExtractor={(item, idx) => item.id || `hero-${idx}`}
-        horizontal
-        pagingEnabled={false}
-        snapToInterval={snapInterval}
-        decelerationRate="fast"
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
-        ItemSeparatorComponent={() => <View style={{ width: spacing.sm }} />}
-        onScrollBeginDrag={() => setIsDragging(true)}
-        onMomentumScrollEnd={handleMomentumEnd}
-        getItemLayout={(_, index) => ({
-          length: snapInterval,
-          offset: snapInterval * index,
-          index,
-        })}
-        renderItem={({ item }) => (
-          <HeroSlideCard
-            banner={item}
-            slideWidth={slideWidth}
-            onPress={() => onNavigateLink(item.linkUrl)}
-          />
-        )}
-      />
+      {/* Main 16:9 Screen-Based Hero Slider */}
+      <Animated.View
+        style={[
+          styles.sliderContainer,
+          { opacity: heroEnterOpacity, transform: [{ translateY: heroEnterY }] },
+        ]}
+      >
+        <FlatList
+          ref={flatListRef}
+          data={slides}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          decelerationRate="fast"
+          keyExtractor={(item) => item.id}
+          onScrollBeginDrag={() => {
+            isDraggingRef.current = true;
+          }}
+          onMomentumScrollEnd={handleMomentumScrollEnd}
+          getItemLayout={(_, index) => ({
+            length: width,
+            offset: width * index,
+            index,
+          })}
+          renderItem={({ item }) => (
+            <View style={{ width, paddingHorizontal: CARD_HORIZONTAL_MARGIN }}>
+              <HeroSlideCard
+                banner={item}
+                slideWidth={slideWidth}
+                slideHeight={slideHeight}
+                onPress={() => onNavigateLink(item.linkUrl)}
+              />
+            </View>
+          )}
+        />
 
-      {visibleBanners.length > 1 ? (
-        <View style={styles.dotsRow}>
-          {visibleBanners.map((b, idx) => (
-            <Pressable
-              key={b.id || idx}
-              onPress={() => handleSelectSlide(idx)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={`Go to slide ${idx + 1} of ${visibleBanners.length}`}
-              accessibilityState={{ selected: idx === activeIndex }}
-              style={[
-                styles.dot,
-                idx === activeIndex ? styles.dotActive : styles.dotIdle,
-              ]}
+        {/* Floating Bottom-Center Pill Indicator (Zero Scrim) */}
+        {slides.length > 1 ? (
+          <View style={styles.dotsPillContainer} pointerEvents="box-none">
+            <View style={styles.dotsPill}>
+              {slides.map((s, idx) => {
+                const isActive = idx === activeIndex;
+                return (
+                  <Pressable
+                    key={s.id}
+                    hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+                    onPress={() => {
+                      setActiveIndex(idx);
+                      flatListRef.current?.scrollToIndex({
+                        index: idx,
+                        animated: !reduceMotion,
+                      });
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Slide ${idx + 1} of ${slides.length}`}
+                    style={[
+                      styles.dot,
+                      isActive ? styles.dotActive : styles.dotIdle,
+                    ]}
+                  />
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+      </Animated.View>
+
+      {/* 2 Side Promo Banners (Side-by-Side 16:9 Row) */}
+      {resolvedSideBanners.length > 0 ? (
+        <Animated.View
+          style={[
+            styles.sideGrid,
+            { opacity: sideEnterOpacity, transform: [{ translateY: sideEnterY }] },
+          ]}
+          testID="home.heroSideBanners"
+        >
+          {resolvedSideBanners.map((banner) => (
+            <SideBannerCard
+              key={banner.id}
+              banner={banner}
+              onPress={() => onNavigateLink(banner.linkUrl)}
             />
           ))}
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -294,173 +451,89 @@ export function HomeHeroSlider({
 
 const styles = StyleSheet.create({
   wrapper: {
-    marginTop: spacing.md,
+    marginTop: 12,
+    marginBottom: 14,
+    gap: 14,
   },
-  listContent: {
-    paddingHorizontal: CARD_HORIZONTAL_MARGIN,
+  sliderContainer: {
+    position: 'relative',
   },
   card: {
-    height: CARD_HEIGHT,
-    borderRadius: radius.xl - 4,
+    borderRadius: 20,
     overflow: 'hidden',
-    backgroundColor: azColors.navyDark,
-    justifyContent: 'flex-end',
-    elevation: 4,
-    shadowColor: azColors.navy,
+    backgroundColor: '#E2E8F0',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(15, 23, 42, 0.09)',
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.22,
+    shadowOpacity: 0.12,
     shadowRadius: 16,
+    elevation: 5,
   },
   cardPressed: {
     opacity: 0.94,
+    transform: [{ scale: 0.985 }],
   },
   bgImage: {
+    width: '100%',
+    height: '100%',
+  },
+  dotsPillContainer: {
     position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
+    bottom: 12,
     left: 0,
-  },
-  scrimTop: {
-    position: 'absolute',
-    top: 0,
     right: 0,
-    height: '45%',
-    left: 0,
-    backgroundColor: 'rgba(7, 13, 25, 0.28)',
-  },
-  scrimBottom: {
-    position: 'absolute',
-    top: '30%',
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(7, 13, 25, 0.72)',
-  },
-  content: {
-    padding: spacing.lg,
-    gap: 6,
-  },
-  badgePill: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
   },
-  badgeText: {
-    color: '#FDE68A',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-  },
-  title: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    lineHeight: 28,
-    marginTop: 2,
-  },
-  bottomRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.xs,
-  },
-  ctaPill: {
+  dotsPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: azColors.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: radius.md,
-    minHeight: 36,
-  },
-  ctaText: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  trustMicro: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  trustMicroText: {
-    color: '#CBD5E1',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(15, 23, 42, 0.54)',
   },
   dot: {
     height: 6,
-    borderRadius: 3,
+    borderRadius: 999,
   },
   dotActive: {
-    width: 22,
-    backgroundColor: azColors.primary,
+    width: 24,
+    backgroundColor: azColors.accent,
   },
   dotIdle: {
     width: 6,
-    backgroundColor: '#CBD5E1',
+    backgroundColor: 'rgba(255, 255, 255, 0.62)',
   },
-  skeletonCard: {
-    height: CARD_HEIGHT,
-    marginHorizontal: CARD_HORIZONTAL_MARGIN,
-    borderRadius: radius.xl - 4,
-    backgroundColor: azColors.navy,
-    padding: spacing.lg,
-    justifyContent: 'flex-end',
-    gap: 10,
-  },
-  skeletonBadge: {
-    width: 110,
-    height: 22,
-    borderRadius: radius.pill,
-    backgroundColor: '#1E293B',
-  },
-  skeletonTitle: {
-    width: '82%',
-    height: 24,
-    borderRadius: radius.sm,
-    backgroundColor: '#1E293B',
-  },
-  skeletonTitleShort: {
-    width: '56%',
-    height: 16,
-    borderRadius: radius.sm,
-    backgroundColor: '#1E293B',
-  },
-  skeletonFooter: {
+  sideGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.xs,
+    paddingHorizontal: CARD_HORIZONTAL_MARGIN,
+    gap: 12,
   },
-  skeletonCta: {
-    width: 124,
-    height: 36,
-    borderRadius: radius.md,
-    backgroundColor: '#1E293B',
+  sideCard: {
+    flex: 1,
+    aspectRatio: 16 / 9,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: '#E2E8F0',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(15, 23, 42, 0.09)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
   },
-  skeletonTrust: {
-    width: 96,
-    height: 14,
-    borderRadius: radius.sm,
-    backgroundColor: '#1E293B',
+  skeletonHero: {
+    marginHorizontal: CARD_HORIZONTAL_MARGIN,
+    borderRadius: 20,
+    backgroundColor: '#E2E8F0',
   },
-  skeletonDot: {
-    backgroundColor: '#94A3B8',
+  skeletonSideCard: {
+    flex: 1,
+    aspectRatio: 16 / 9,
+    borderRadius: 14,
+    backgroundColor: '#E2E8F0',
   },
 });

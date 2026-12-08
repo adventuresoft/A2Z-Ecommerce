@@ -31,6 +31,20 @@ html, body {
   box-sizing: border-box;
 }
 
+/* Site container width: 1550px with zero horizontal padding on >= 1400px desktop viewports */
+@media (min-width: 1400px) {
+  :root {
+    --container-7xl: 1550px;
+  }
+
+  .container,
+  .max-w-7xl {
+    max-width: 1550px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+
 button, a, input, select, textarea, [role="button"] {
   touch-action: manipulation;
 }

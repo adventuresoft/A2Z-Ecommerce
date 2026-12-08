@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Snackbar, Surface, Text } from 'react-native-paper';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -164,6 +164,7 @@ export function HomeScreen() {
 
   const publicSettings = settingsQ.data?.data as Record<string, unknown> | undefined;
   const heroBanners = settingsQ.data?.data?.heroBanners ?? [];
+  const heroSideBanners = settingsQ.data?.data?.heroSideBanners ?? [];
   const categories = (categoriesQ.data?.data ?? []) as unknown as Array<{
     id: string;
     name: string;
@@ -244,12 +245,19 @@ export function HomeScreen() {
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}
         contentContainerStyle={styles.scrollContent}
       >
-        {/* 1. Dynamic Obsidian Hero Slider (Shared with Web Admin Settings, falls back to Web left slides) */}
+        {/* 1. Image/GIF Hero Slider + 2 Side Promo Banners */}
         <HomeHeroSlider
           banners={heroBanners}
+          sideBanners={heroSideBanners}
           isLoading={settingsQ.isLoading}
           onNavigateLink={(rawLink) => {
-            const target = resolveMobileBannerRoute(rawLink);
+            const trimmed = rawLink?.trim();
+            if (!trimmed) return;
+            if (/^https?:\/\//i.test(trimmed)) {
+              void Linking.openURL(trimmed);
+              return;
+            }
+            const target = resolveMobileBannerRoute(trimmed);
             if (target) {
               router.push(target as never);
             }

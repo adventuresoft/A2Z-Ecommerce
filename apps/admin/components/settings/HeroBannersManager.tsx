@@ -5,348 +5,401 @@ import { SettingsService, resolveSettingMediaUrl } from "../../services/settings
 
 export interface HeroBannerSlide {
   id: string;
-  title: string;
-  subtitle?: string;
+  altText?: string;
+  title?: string;
   imageUrl: string;
+  tabletImageUrl?: string;
   mobileImageUrl?: string;
-  ctaText?: string;
   linkUrl?: string;
-  badgeText?: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface HeroSideBannerSlot {
+  id: string;
+  imageUrl: string;
+  altText?: string;
+  linkUrl?: string;
   sortOrder: number;
   isActive: boolean;
 }
 
 interface HeroBannersManagerProps {
   bannersJson?: string;
+  sideBannersJson?: string;
   onChange: (updatedJson: string) => void;
+  onSideBannersChange: (updatedJson: string) => void;
   onSave?: () => void;
   saving?: boolean;
 }
 
-const DEFAULT_BANNER: Omit<HeroBannerSlide, "id"> = {
-  title: "",
-  subtitle: "",
+type PreviewDevice = "desktop" | "tablet" | "mobile";
+type UploadTarget = "desktop" | "tablet" | "mobile" | "side-0" | "side-1";
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10MB (supports animated GIFs)
+const ACCEPTED_MIME = /^image\/(jpeg|jpg|png|webp|svg\+xml|gif)$/i;
+
+const DEFAULT_SLIDE: Omit<HeroBannerSlide, "id"> = {
+  altText: "",
   imageUrl: "",
+  tabletImageUrl: "",
   mobileImageUrl: "",
-  ctaText: "Explore Now",
-  linkUrl: "/shop",
-  badgeText: "HOT DEAL",
+  linkUrl: "",
   sortOrder: 0,
   isActive: true,
 };
 
-const DEMO_HERO_SLIDES: HeroBannerSlide[] = [
-  {
-    id: "demo-slide-1",
-    title: "BEST TECH. BEST DEALS.",
-    subtitle:
-      "Upgrade your lifestyle with the latest laptops, gaming rigs, and audio gear at unbeatable prices.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=1200&q=80",
-    ctaText: "Shop Flash Deals",
-    linkUrl: "/flash-sale",
-    badgeText: "UP TO 40% OFF",
-    sortOrder: 10,
-    isActive: true,
-  },
-  {
-    id: "demo-slide-2",
-    title: "Next-Gen Audio — Premium Headsets & Gear",
-    subtitle:
-      "Experience studio-grade acoustic clarity, active noise cancellation, and all-day comfort with our curated audiophile selection.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&q=80",
-    ctaText: "Explore Audio",
-    linkUrl: "/shop?category=audio",
-    badgeText: "STUDIO GRADE ANC",
-    sortOrder: 20,
-    isActive: true,
-  },
-  {
-    id: "demo-slide-3",
-    title: "High-Performance Workstations & Ultrabooks",
-    subtitle:
-      "Power up your productivity with Apple Silicon, OLED ultrawide monitors, and ergonomic wireless accessories.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=1200&q=80",
-    ctaText: "Discover Laptops",
-    linkUrl: "/shop?category=laptops",
-    badgeText: "OFFICIAL WARRANTY",
-    sortOrder: 30,
-    isActive: true,
-  },
+const QUICK_LINKS = [
+  { label: "Flash Sale", value: "/flash-sale" },
+  { label: "Shop All", value: "/shop" },
+  { label: "Categories", value: "/categories" },
+  { label: "Hire Pros", value: "/hire" },
 ];
+
+const isGifUrl = (url?: string) => !!url && /\.gif(\?.*)?$/i.test(url.trim());
+
+const resolveSlideForDevice = (
+  slide: HeroBannerSlide,
+  device: PreviewDevice,
+): { url: string; fallbackFrom?: string } => {
+  if (device === "mobile") {
+    if (slide.mobileImageUrl?.trim()) return { url: slide.mobileImageUrl.trim() };
+    if (slide.tabletImageUrl?.trim())
+      return { url: slide.tabletImageUrl.trim(), fallbackFrom: "Tablet" };
+    return { url: slide.imageUrl.trim(), fallbackFrom: "Desktop" };
+  }
+  if (device === "tablet") {
+    if (slide.tabletImageUrl?.trim()) return { url: slide.tabletImageUrl.trim() };
+    return { url: slide.imageUrl.trim(), fallbackFrom: "Desktop" };
+  }
+  return { url: slide.imageUrl.trim() };
+};
 
 export function HeroBannersManager({
   bannersJson = "[]",
+  sideBannersJson = "[]",
   onChange,
+  onSideBannersChange,
   onSave,
   saving = false,
 }: HeroBannersManagerProps) {
   const [editingBanner, setEditingBanner] = useState<HeroBannerSlide | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [formData, setFormData] = useState<Omit<HeroBannerSlide, "id">>(DEFAULT_BANNER);
-  const [uploadingField, setUploadingField] = useState<"web" | "mobile" | null>(null);
+  const [formData, setFormData] = useState<Omit<HeroBannerSlide, "id">>(DEFAULT_SLIDE);
+  const [uploadingField, setUploadingField] = useState<UploadTarget | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [sideUploadError, setSideUploadError] = useState<string | null>(null);
+
+  const [previewDevice, setPreviewDevice] = useState<PreviewDevice>("desktop");
   const [previewIndex, setPreviewIndex] = useState(0);
   const [isPreviewPaused, setIsPreviewPaused] = useState(false);
-  const webFileRef = useRef<HTMLInputElement>(null);
-  const mobileFileRef = useRef<HTMLInputElement>(null);
 
-  const handleUploadImage = async (
+  const desktopFileRef = useRef<HTMLInputElement>(null);
+  const tabletFileRef = useRef<HTMLInputElement>(null);
+  const mobileFileRef = useRef<HTMLInputElement>(null);
+  const sideFileRefs = [
+    useRef<HTMLInputElement>(null),
+    useRef<HTMLInputElement>(null),
+  ];
+
+  // Parse hero slider banners
+  const banners = useMemo<HeroBannerSlide[]>(() => {
+    try {
+      const parsed = JSON.parse(bannersJson || "[]");
+      if (Array.isArray(parsed)) {
+        return [...parsed]
+          .filter((item) => item && typeof item === "object")
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      }
+    } catch {
+      // ignore invalid JSON
+    }
+    return [];
+  }, [bannersJson]);
+
+  // Parse 2 fixed side banner slots
+  const sideBanners = useMemo<[HeroSideBannerSlot, HeroSideBannerSlot]>(() => {
+    let parsed: HeroSideBannerSlot[] = [];
+    try {
+      const raw = JSON.parse(sideBannersJson || "[]");
+      if (Array.isArray(raw)) {
+        parsed = raw.filter((item) => item && typeof item === "object");
+      }
+    } catch {
+      // ignore invalid JSON
+    }
+    const slot0: HeroSideBannerSlot = parsed[0]
+      ? {
+          id: parsed[0].id || "side-banner-1",
+          imageUrl: parsed[0].imageUrl || "",
+          altText: parsed[0].altText || "",
+          linkUrl: parsed[0].linkUrl || "",
+          sortOrder: 0,
+          isActive: parsed[0].isActive !== false,
+        }
+      : {
+          id: "side-banner-1",
+          imageUrl: "",
+          altText: "",
+          linkUrl: "",
+          sortOrder: 0,
+          isActive: true,
+        };
+
+    const slot1: HeroSideBannerSlot = parsed[1]
+      ? {
+          id: parsed[1].id || "side-banner-2",
+          imageUrl: parsed[1].imageUrl || "",
+          altText: parsed[1].altText || "",
+          linkUrl: parsed[1].linkUrl || "",
+          sortOrder: 1,
+          isActive: parsed[1].isActive !== false,
+        }
+      : {
+          id: "side-banner-2",
+          imageUrl: "",
+          altText: "",
+          linkUrl: "",
+          sortOrder: 1,
+          isActive: true,
+        };
+
+    return [slot0, slot1];
+  }, [sideBannersJson]);
+
+  const activeBanners = useMemo(
+    () => banners.filter((b) => b.isActive !== false && b.imageUrl?.trim()),
+    [banners],
+  );
+
+  const activeSideBanners = useMemo(
+    () => sideBanners.filter((b) => b.isActive !== false && b.imageUrl?.trim()),
+    [sideBanners],
+  );
+
+  const safePreviewIndex =
+    activeBanners.length > 0 ? previewIndex % activeBanners.length : 0;
+  const currentPreviewSlide = activeBanners[safePreviewIndex];
+
+  useEffect(() => {
+    if (isPreviewPaused || activeBanners.length <= 1) return;
+    const timer = setInterval(() => {
+      setPreviewIndex((prev) => (prev + 1) % activeBanners.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [isPreviewPaused, activeBanners.length]);
+
+  const updateBanners = (next: HeroBannerSlide[]) => {
+    const normalized = next.map((b, idx) => ({ ...b, sortOrder: idx * 10 }));
+    onChange(JSON.stringify(normalized));
+  };
+
+  const updateSideSlot = (
+    slotIndex: 0 | 1,
+    patch: Partial<HeroSideBannerSlot>,
+  ) => {
+    const next: HeroSideBannerSlot[] = sideBanners.map((slot, idx) =>
+      idx === slotIndex ? { ...slot, ...patch, sortOrder: idx } : slot,
+    );
+    // Only persist slots that have an imageUrl (or keep empty array if both empty)
+    const serialized = next.filter((s) => s.imageUrl.trim().length > 0);
+    onSideBannersChange(JSON.stringify(serialized));
+  };
+
+  const validateFile = (file: File): string | null => {
+    if (!file.type.match(ACCEPTED_MIME)) {
+      return "Only JPG, PNG, WEBP, GIF, or SVG files are allowed.";
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return "File exceeds 10MB limit. Please compress your image or GIF.";
+    }
+    return null;
+  };
+
+  const handleUploadSlideImage = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    target: "web" | "mobile",
+    target: "desktop" | "tablet" | "mobile",
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.match(/^image\/(jpeg|jpg|png|webp|svg\+xml|gif)$/i)) {
-      setUploadError("Please select a valid image (JPG, PNG, WEBP, SVG, GIF).");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setUploadError("Banner image cannot exceed 5MB.");
+    const err = validateFile(file);
+    if (err) {
+      setUploadError(err);
       return;
     }
     setUploadError(null);
     setUploadingField(target);
     try {
       const res = await SettingsService.uploadHeroBannerImage(file);
-      setFormData((prev) =>
-        target === "web"
-          ? { ...prev, imageUrl: res.imageUrl }
-          : { ...prev, mobileImageUrl: res.imageUrl },
+      setFormData((prev) => {
+        if (target === "desktop") return { ...prev, imageUrl: res.imageUrl };
+        if (target === "tablet") return { ...prev, tabletImageUrl: res.imageUrl };
+        return { ...prev, mobileImageUrl: res.imageUrl };
+      });
+    } catch (uploadErr: unknown) {
+      setUploadError(
+        uploadErr instanceof Error ? uploadErr.message : "Failed to upload banner media.",
       );
-    } catch (err: unknown) {
-      setUploadError(err instanceof Error ? err.message : "Failed to upload banner image.");
     } finally {
       setUploadingField(null);
-      if (target === "web" && webFileRef.current) webFileRef.current.value = "";
+      if (target === "desktop" && desktopFileRef.current) desktopFileRef.current.value = "";
+      if (target === "tablet" && tabletFileRef.current) tabletFileRef.current.value = "";
       if (target === "mobile" && mobileFileRef.current) mobileFileRef.current.value = "";
     }
   };
 
-  // Derive sorted banners from bannersJson
-  const banners = useMemo<HeroBannerSlide[]>(() => {
-    try {
-      const parsed = JSON.parse(bannersJson || "[]");
-      if (Array.isArray(parsed)) {
-        return [...parsed].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-      }
-    } catch {
-      // In case of invalid JSON, don't crash
-    }
-    return [];
-  }, [bannersJson]);
-
-  const activeBanners = useMemo(
-    () => banners.filter((b) => b.isActive !== false),
-    [banners],
-  );
-
-  // Use active configured banners for the live slider preview, or fall back to demo slides
-  const isShowingDemoPreview = activeBanners.length === 0;
-  const previewSlides = isShowingDemoPreview ? DEMO_HERO_SLIDES : activeBanners;
-  const safePreviewIndex =
-    previewSlides.length > 0 ? previewIndex % previewSlides.length : 0;
-  const currentPreviewSlide = previewSlides[safePreviewIndex];
-
-  useEffect(() => {
-    if (isPreviewPaused || previewSlides.length <= 1) return;
-    const timer = setInterval(() => {
-      setPreviewIndex((prev) => (prev + 1) % previewSlides.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [isPreviewPaused, previewSlides.length]);
-
-  const commitChanges = (updated: HeroBannerSlide[]) => {
-    const sorted = [...updated].sort((a, b) => a.sortOrder - b.sortOrder);
-    onChange(JSON.stringify(sorted, null, 2));
-  };
-
-  const handleLoadDemoSlides = () => {
-    const existingIds = new Set(banners.map((b) => b.id));
-    const maxOrder =
-      banners.length > 0 ? Math.max(...banners.map((b) => b.sortOrder ?? 0)) : 0;
-
-    const slidesToAdd = DEMO_HERO_SLIDES.filter((s) => !existingIds.has(s.id)).map(
-      (s, idx) => ({
-        ...s,
-        sortOrder: maxOrder + (idx + 1) * 10,
-      }),
-    );
-
-    if (slidesToAdd.length === 0) {
-      // If all demo IDs already exist, append fresh copies with unique IDs
-      const cloned = DEMO_HERO_SLIDES.map((s, idx) => ({
-        ...s,
-        id: `demo-${Date.now()}-${idx + 1}`,
-        sortOrder: maxOrder + (idx + 1) * 10,
-      }));
-      commitChanges([...banners, ...cloned]);
+  const handleUploadSideImage = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    slotIndex: 0 | 1,
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const err = validateFile(file);
+    if (err) {
+      setSideUploadError(err);
       return;
     }
-
-    commitChanges([...banners, ...slidesToAdd]);
-    setPreviewIndex(0);
+    setSideUploadError(null);
+    setUploadingField(`side-${slotIndex}`);
+    try {
+      const res = await SettingsService.uploadHeroBannerImage(file);
+      updateSideSlot(slotIndex, { imageUrl: res.imageUrl, isActive: true });
+    } catch (uploadErr: unknown) {
+      setSideUploadError(
+        uploadErr instanceof Error ? uploadErr.message : "Failed to upload side banner.",
+      );
+    } finally {
+      setUploadingField(null);
+      const ref = sideFileRefs[slotIndex]?.current;
+      if (ref) ref.value = "";
+    }
   };
 
-  const handleOpenAdd = () => {
+  const openAddModal = () => {
     setEditingBanner(null);
     setUploadError(null);
     setFormData({
-      ...DEFAULT_BANNER,
-      sortOrder: banners.length > 0 ? Math.max(...banners.map((b) => b.sortOrder)) + 10 : 10,
+      ...DEFAULT_SLIDE,
+      sortOrder: banners.length * 10,
     });
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (banner: HeroBannerSlide) => {
+  const openEditModal = (banner: HeroBannerSlide) => {
     setEditingBanner(banner);
     setUploadError(null);
     setFormData({
-      title: banner.title,
-      subtitle: banner.subtitle || "",
-      imageUrl: banner.imageUrl,
+      altText: banner.altText || banner.title || "",
+      imageUrl: banner.imageUrl || "",
+      tabletImageUrl: banner.tabletImageUrl || "",
       mobileImageUrl: banner.mobileImageUrl || "",
-      ctaText: banner.ctaText || "Explore Now",
       linkUrl: banner.linkUrl || "",
-      badgeText: banner.badgeText || "",
       sortOrder: banner.sortOrder ?? 0,
       isActive: banner.isActive !== false,
     });
     setIsModalOpen(true);
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm("Are you sure you want to remove this hero banner slide?")) {
-      const filtered = banners.filter((b) => b.id !== id);
-      commitChanges(filtered);
-    }
-  };
-
-  const handleToggleActive = (id: string) => {
-    const updated = banners.map((b) =>
-      b.id === id ? { ...b, isActive: !b.isActive } : b,
-    );
-    commitChanges(updated);
-  };
-
-  const handleMove = (index: number, direction: "up" | "down") => {
-    const targetIndex = direction === "up" ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= banners.length) return;
-
-    const updated = [...banners];
-    const current = updated[index];
-    const target = updated[targetIndex];
-
-    if (!current || !target) return;
-
-    const tempOrder = current.sortOrder;
-    current.sortOrder = target.sortOrder;
-    target.sortOrder = tempOrder;
-
-    if (current.sortOrder === target.sortOrder) {
-      updated[index] = target;
-      updated[targetIndex] = current;
-      updated.forEach((b, idx) => {
-        b.sortOrder = (idx + 1) * 10;
-      });
-    }
-
-    commitChanges(updated);
-  };
-
   const handleSaveModal = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.title.trim() || !formData.imageUrl.trim()) {
-      alert("Title and Image URL are required.");
+    if (!formData.imageUrl.trim()) {
+      setUploadError("Desktop image or GIF is required.");
       return;
     }
 
-    if (editingBanner) {
-      const updated = banners.map((b) =>
-        b.id === editingBanner.id
-          ? {
-              ...b,
-              ...formData,
-              sortOrder: Number(formData.sortOrder) || 0,
-            }
-          : b,
-      );
-      commitChanges(updated);
-    } else {
-      const newSlide: HeroBannerSlide = {
-        id: `hero-${Date.now()}`,
-        ...formData,
-        sortOrder: Number(formData.sortOrder) || 0,
-      };
-      commitChanges([...banners, newSlide]);
-    }
+    const cleaned: Omit<HeroBannerSlide, "id"> = {
+      imageUrl: formData.imageUrl.trim(),
+      tabletImageUrl: formData.tabletImageUrl?.trim() || undefined,
+      mobileImageUrl: formData.mobileImageUrl?.trim() || undefined,
+      altText: formData.altText?.trim() || undefined,
+      linkUrl: formData.linkUrl?.trim() || undefined,
+      sortOrder: Number(formData.sortOrder) || 0,
+      isActive: formData.isActive,
+    };
 
+    if (editingBanner) {
+      updateBanners(
+        banners.map((b) => (b.id === editingBanner.id ? { ...cleaned, id: b.id } : b)),
+      );
+    } else {
+      updateBanners([
+        ...banners,
+        {
+          ...cleaned,
+          id: `hero-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        },
+      ]);
+    }
     setIsModalOpen(false);
   };
+
+  const handleDeleteSlide = (id: string) => {
+    if (!window.confirm("Delete this hero slide?")) return;
+    updateBanners(banners.filter((b) => b.id !== id));
+  };
+
+  const handleMoveSlide = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= banners.length) return;
+    const copy = [...banners];
+    const [moved] = copy.splice(index, 1);
+    if (!moved) return;
+    copy.splice(target, 0, moved);
+    updateBanners(copy);
+  };
+
+  const handleToggleSlideActive = (id: string) => {
+    updateBanners(
+      banners.map((b) => (b.id === id ? { ...b, isActive: b.isActive === false } : b)),
+    );
+  };
+
+  const currentResolved = currentPreviewSlide
+    ? resolveSlideForDevice(currentPreviewSlide, previewDevice)
+    : null;
 
   return (
     <div className="d-flex flex-column gap-4">
       {/* Top Action Header */}
-      <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 p-3 rounded-3 border bg-body-tertiary">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 pb-3 border-bottom">
         <div>
-          <div className="d-flex align-items-center gap-2">
-            <h5 className="mb-0 fw-bold text-body">Storefront Hero Banners</h5>
-            <span className="badge text-bg-primary rounded-pill">
-              {banners.length} {banners.length === 1 ? "Slide" : "Slides"}
+          <h5 className="mb-1 fw-bold text-dark d-flex align-items-center gap-2">
+            <i className="bi bi-images text-primary"></i>
+            Hero Slider &amp; Side Banners
+            <span className="badge bg-primary-subtle text-primary rounded-pill fw-semibold" style={{ fontSize: "0.72rem" }}>
+              Image &amp; GIF Only
             </span>
-            {activeBanners.length > 0 && (
-              <span className="badge bg-success-subtle text-success border border-success-subtle rounded-pill">
-                {activeBanners.length} Active
-              </span>
-            )}
-          </div>
-          <p className="text-muted small mb-0 mt-1">
-            Configure visual marketing slides displayed in the storefront homepage carousel.
+          </h5>
+          <p className="text-muted small mb-0">
+            Upload screen-specific images or animated GIFs (up to 10MB) with zero text overlays.
+            Desktop, Tablet, and Mobile auto-fallback smoothly if optional sizes are omitted.
           </p>
         </div>
-
-        <div className="d-flex flex-wrap align-items-center gap-2">
+        <div className="d-flex align-items-center gap-2">
           <button
             type="button"
-            onClick={handleLoadDemoSlides}
-            className="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1"
-            title="Load 3 ready-to-use demo hero slides"
-          >
-            <i className="bi bi-magic"></i>
-            <span>Load Demo Slides</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenAdd}
-            className="btn btn-primary btn-sm d-flex align-items-center gap-1 shadow-sm"
+            className="btn btn-primary btn-sm px-3 d-flex align-items-center gap-2"
+            onClick={openAddModal}
           >
             <i className="bi bi-plus-lg"></i>
-            <span>Add Slide</span>
+            Add Hero Slide
           </button>
-
           {onSave && (
             <button
               type="button"
+              className="btn btn-success btn-sm px-3 d-flex align-items-center gap-2"
               onClick={onSave}
               disabled={saving}
-              className="btn btn-success btn-sm d-flex align-items-center gap-1 shadow-sm"
             >
               {saving ? (
                 <>
-                  <span
-                    className="spinner-border spinner-border-sm"
-                    role="status"
-                    aria-hidden="true"
-                  ></span>
-                  <span>Saving...</span>
+                  <span className="spinner-border spinner-border-sm" role="status" />
+                  Saving...
                 </>
               ) : (
                 <>
-                  <i className="bi bi-check2"></i>
-                  <span>Save All Settings</span>
+                  <i className="bi bi-check2-circle"></i>
+                  Save Banners
                 </>
               )}
             </button>
@@ -354,629 +407,890 @@ export function HeroBannersManager({
         </div>
       </div>
 
-      {/* Live Demo / Active Slider Preview */}
-      {currentPreviewSlide && (
-        <div
-          className="card border-0 shadow-sm overflow-hidden"
-          onMouseEnter={() => setIsPreviewPaused(true)}
-          onMouseLeave={() => setIsPreviewPaused(false)}
-        >
-          <div className="card-header bg-body-tertiary border-bottom d-flex align-items-center justify-content-between py-2 px-3">
-            <div className="d-flex align-items-center gap-2">
-              <i className="bi bi-display text-primary"></i>
-              <span className="fw-semibold small text-body">
-                {isShowingDemoPreview ? "Demo Slider Preview" : "Live Storefront Slider Preview"}
-              </span>
-              {isShowingDemoPreview && (
-                <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle">
-                  Demo Mode
-                </span>
-              )}
-            </div>
-
-            <div className="d-flex align-items-center gap-2">
-              {isShowingDemoPreview && (
-                <button
-                  type="button"
-                  onClick={handleLoadDemoSlides}
-                  className="btn btn-link btn-sm text-decoration-none p-0 fw-semibold"
-                >
-                  Use These Demo Slides
-                </button>
-              )}
-              <span className="text-muted small">
-                {safePreviewIndex + 1} / {previewSlides.length}
-              </span>
-            </div>
+      {/* LIVE MULTI-DEVICE PREVIEW */}
+      <div className="card border rounded-3 overflow-hidden bg-light">
+        <div className="card-header bg-white py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div className="d-flex align-items-center gap-2">
+            <span className="fw-semibold small text-dark">
+              <i className="bi bi-eye me-1 text-primary"></i> Live Storefront Preview
+            </span>
+            <span className="badge bg-secondary-subtle text-secondary rounded-pill" style={{ fontSize: "0.7rem" }}>
+              {activeBanners.length} active slide{activeBanners.length === 1 ? "" : "s"} ·{" "}
+              {activeSideBanners.length}/2 side banners
+            </span>
           </div>
 
+          <div className="d-flex align-items-center gap-2">
+            {/* Device Switcher */}
+            <div className="btn-group btn-group-sm" role="group" aria-label="Preview device">
+              <button
+                type="button"
+                className={`btn ${previewDevice === "desktop" ? "btn-dark" : "btn-outline-secondary"}`}
+                onClick={() => setPreviewDevice("desktop")}
+              >
+                <i className="bi bi-display me-1"></i>Desktop
+              </button>
+              <button
+                type="button"
+                className={`btn ${previewDevice === "tablet" ? "btn-dark" : "btn-outline-secondary"}`}
+                onClick={() => setPreviewDevice("tablet")}
+              >
+                <i className="bi bi-tablet me-1"></i>Tablet
+              </button>
+              <button
+                type="button"
+                className={`btn ${previewDevice === "mobile" ? "btn-dark" : "btn-outline-secondary"}`}
+                onClick={() => setPreviewDevice("mobile")}
+              >
+                <i className="bi bi-phone me-1"></i>Mobile
+              </button>
+            </div>
+
+            {activeBanners.length > 1 && (
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary"
+                onClick={() => setIsPreviewPaused((p) => !p)}
+                title={isPreviewPaused ? "Resume autoplay" : "Pause autoplay"}
+              >
+                <i className={`bi ${isPreviewPaused ? "bi-play-fill" : "bi-pause-fill"}`}></i>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="card-body p-3 p-md-4">
           <div
-            className="position-relative text-white overflow-hidden"
+            className="mx-auto transition-all"
             style={{
-              minHeight: "240px",
-              background: "linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0b1120 100%)",
+              maxWidth:
+                previewDevice === "desktop"
+                  ? "100%"
+                  : previewDevice === "tablet"
+                    ? "768px"
+                    : "390px",
             }}
           >
-            {/* Background Image */}
-            {currentPreviewSlide.imageUrl && (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={resolveSettingMediaUrl(currentPreviewSlide.imageUrl)}
-                alt={currentPreviewSlide.title}
-                className="position-absolute top-0 start-0 w-100 h-100 object-fit-cover"
-                style={{ opacity: 0.42 }}
-              />
-            )}
-
-            {/* Gradient Overlay */}
-            <div
-              className="position-absolute top-0 start-0 w-100 h-100"
-              style={{
-                background:
-                  "linear-gradient(90deg, rgba(15,23,42,0.92) 0%, rgba(15,23,42,0.68) 55%, rgba(15,23,42,0.25) 100%)",
-              }}
-            />
-
-            {/* Slide Content */}
-            <div
-              className="position-relative d-flex flex-column justify-content-center p-4 p-md-5"
-              style={{ minHeight: "240px", maxWidth: "680px", zIndex: 2 }}
-            >
-              {currentPreviewSlide.badgeText && (
-                <div className="mb-2">
-                  <span className="badge text-bg-warning text-uppercase fw-bold px-2 py-1">
-                    {currentPreviewSlide.badgeText}
-                  </span>
-                </div>
-              )}
-
-              <h3 className="fw-bold mb-2 text-white" style={{ lineHeight: 1.2 }}>
-                {currentPreviewSlide.title}
-              </h3>
-
-              {currentPreviewSlide.subtitle && (
-                <p
-                  className="mb-3 small text-light"
-                  style={{ opacity: 0.85, maxWidth: "540px" }}
-                >
-                  {currentPreviewSlide.subtitle}
-                </p>
-              )}
-
-              <div className="d-flex flex-wrap align-items-center gap-2">
-                <span className="btn btn-primary btn-sm px-3 fw-semibold">
-                  {currentPreviewSlide.ctaText || "Explore Now"}{" "}
-                  <i className="bi bi-arrow-right ms-1"></i>
-                </span>
-                <span className="small text-light font-monospace" style={{ opacity: 0.7 }}>
-                  {currentPreviewSlide.linkUrl || "/shop"}
-                </span>
-              </div>
-            </div>
-
-            {/* Prev / Next Controls */}
-            {previewSlides.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPreviewIndex(
-                      (prev) => (prev - 1 + previewSlides.length) % previewSlides.length,
-                    )
-                  }
-                  className="btn btn-dark btn-sm rounded-circle position-absolute top-50 start-0 translate-middle-y ms-2 d-flex align-items-center justify-content-center"
-                  style={{ width: "34px", height: "34px", opacity: 0.8, zIndex: 3 }}
-                  title="Previous slide"
-                >
-                  <i className="bi bi-chevron-left"></i>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPreviewIndex((prev) => (prev + 1) % previewSlides.length)
-                  }
-                  className="btn btn-dark btn-sm rounded-circle position-absolute top-50 end-0 translate-middle-y me-2 d-flex align-items-center justify-content-center"
-                  style={{ width: "34px", height: "34px", opacity: 0.8, zIndex: 3 }}
-                  title="Next slide"
-                >
-                  <i className="bi bi-chevron-right"></i>
-                </button>
-
-                {/* Indicator Dots */}
-                <div
-                  className="position-absolute bottom-0 start-50 translate-middle-x mb-2 d-flex align-items-center gap-2"
-                  style={{ zIndex: 3 }}
-                >
-                  {previewSlides.map((s, idx) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => setPreviewIndex(idx)}
-                      aria-label={`Go to slide ${idx + 1}`}
-                      className="border-0 p-0 rounded-pill"
-                      style={{
-                        width: idx === safePreviewIndex ? "24px" : "8px",
-                        height: "8px",
-                        backgroundColor:
-                          idx === safePreviewIndex ? "#ffffff" : "rgba(255,255,255,0.45)",
-                        transition: "all 0.2s ease",
-                        cursor: "pointer",
-                      }}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Banner List Cards */}
-      {banners.length === 0 ? (
-        <div className="text-center py-5 px-4 border border-2 border-dashed rounded-3 bg-body-tertiary">
-          <i className="bi bi-images display-4 text-secondary d-block mb-2"></i>
-          <h5 className="fw-bold text-body">No Hero Banners Configured</h5>
-          <p className="text-muted small mx-auto mb-3" style={{ maxWidth: "420px" }}>
-            Click &quot;Add Slide&quot; to create a custom promotional banner, or load the
-            ready-made demo slides to get started immediately.
-          </p>
-          <div className="d-flex justify-content-center flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handleLoadDemoSlides}
-              className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1"
-            >
-              <i className="bi bi-magic"></i>
-              <span>Load Demo Slides</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleOpenAdd}
-              className="btn btn-primary btn-sm d-inline-flex align-items-center gap-1"
-            >
-              <i className="bi bi-plus-lg"></i>
-              <span>Create First Banner</span>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="d-flex flex-column gap-3">
-          {banners.map((slide, idx) => (
-            <div
-              key={slide.id}
-              className={`card card-glass overflow-hidden ${
-                slide.isActive ? "" : "opacity-75"
-              }`}
-            >
-              <div className="card-body p-3">
-                <div className="d-flex align-items-start align-items-sm-center gap-3">
-                  {/* Reorder Rail */}
-                  <div className="d-flex flex-column align-items-center gap-1 flex-shrink-0">
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => handleMove(idx, "up")}
-                      className="btn btn-outline-secondary btn-sm d-flex align-items-center justify-content-center p-0"
-                      style={{ width: "26px", height: "24px" }}
-                      title="Move up"
-                      aria-label={`Move slide ${idx + 1} up`}
-                    >
-                      <i className="bi bi-chevron-up" style={{ fontSize: "0.7rem" }}></i>
-                    </button>
-                    <span
-                      className="badge rounded-pill text-bg-secondary"
-                      style={{ fontSize: "0.65rem", minWidth: "26px" }}
-                    >
-                      #{idx + 1}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={idx === banners.length - 1}
-                      onClick={() => handleMove(idx, "down")}
-                      className="btn btn-outline-secondary btn-sm d-flex align-items-center justify-content-center p-0"
-                      style={{ width: "26px", height: "24px" }}
-                      title="Move down"
-                      aria-label={`Move slide ${idx + 1} down`}
-                    >
-                      <i className="bi bi-chevron-down" style={{ fontSize: "0.7rem" }}></i>
-                    </button>
-                  </div>
-
-                  {/* 16:9 Thumbnail */}
+            {previewDevice === "desktop" ? (
+              <div className="row g-4 align-items-stretch">
+                {/* Left 9 cols: Hero Slider (~2.5:1 compact 460px height) */}
+                <div className="col-lg-9">
                   <div
-                    className="rounded-2 border bg-body-secondary overflow-hidden flex-shrink-0 d-flex align-items-center justify-content-center position-relative"
-                    style={{ width: "128px", height: "74px" }}
+                    className="position-relative rounded-4 overflow-hidden bg-dark shadow-sm"
+                    style={{ height: 340 }}
+                    onMouseEnter={() => setIsPreviewPaused(true)}
+                    onMouseLeave={() => setIsPreviewPaused(false)}
                   >
-                    {slide.imageUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
+                    {currentResolved?.url ? (
                       <img
-                        src={resolveSettingMediaUrl(slide.imageUrl)}
-                        alt={slide.title}
-                        className="w-100 h-100 object-fit-cover"
-                        onError={(e) => {
-                          (e.target as HTMLElement).style.display = "none";
-                        }}
+                        src={resolveSettingMediaUrl(currentResolved.url)}
+                        alt={currentPreviewSlide?.altText || "Hero preview"}
+                        className="w-100 h-100"
+                        style={{ objectFit: "cover", display: "block" }}
                       />
                     ) : (
-                      <i className="bi bi-image text-secondary fs-4"></i>
-                    )}
-                  </div>
-
-                  {/* Slide Text Info */}
-                  <div className="flex-grow-1 min-w-0">
-                    <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
-                      <h6 className="mb-0 fw-bold text-body text-truncate" style={{ maxWidth: "100%" }}>
-                        {slide.title}
-                      </h6>
-                      {slide.badgeText && (
-                        <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle text-uppercase">
-                          {slide.badgeText}
-                        </span>
-                      )}
-                    </div>
-
-                    {slide.subtitle && (
-                      <p className="text-muted small text-truncate mb-2">
-                        {slide.subtitle}
-                      </p>
+                      <div className="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-white-50 p-4 text-center">
+                        <i className="bi bi-image display-5 mb-2"></i>
+                        <div className="fw-semibold">No Active Hero Slide</div>
+                        <small>Click &ldquo;Add Hero Slide&rdquo; to upload a 1200×675 image or GIF.</small>
+                      </div>
                     )}
 
-                    <div className="d-flex flex-wrap align-items-center gap-3 text-muted small">
-                      <span className="d-inline-flex align-items-center gap-1 min-w-0 text-truncate">
-                        <i className="bi bi-link-45deg flex-shrink-0"></i>
-                        <span className="font-monospace text-truncate">
-                          {slide.linkUrl || "/shop"}
-                        </span>
-                      </span>
-                      {slide.ctaText && (
-                        <span className="d-inline-flex align-items-center gap-1 flex-shrink-0">
-                          <i className="bi bi-cursor"></i>
-                          <span>{slide.ctaText}</span>
-                        </span>
-                      )}
-                      <span className="d-inline-flex align-items-center gap-1 flex-shrink-0">
-                        <i className="bi bi-sort-numeric-down"></i>
-                        <span>Order: {slide.sortOrder}</span>
-                      </span>
-                    </div>
+                    {/* Clean Floating Dots Only */}
+                    {activeBanners.length > 1 && (
+                      <div
+                        className="position-absolute bottom-0 start-50 translate-middle-x mb-2 px-2 py-1 rounded-pill d-flex align-items-center gap-1"
+                        style={{ background: "rgba(15, 23, 42, 0.5)", backdropFilter: "blur(6px)" }}
+                      >
+                        {activeBanners.map((b, idx) => (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => setPreviewIndex(idx)}
+                            className="border-0 p-0 rounded-pill"
+                            style={{
+                              width: idx === safePreviewIndex ? 22 : 7,
+                              height: 7,
+                              backgroundColor:
+                                idx === safePreviewIndex ? "#F97316" : "rgba(255,255,255,0.55)",
+                              transition: "all 250ms ease",
+                            }}
+                            aria-label={`Go to slide ${idx + 1}`}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
-              </div>
 
-              {/* Dedicated Card Footer Action Bar */}
-              <div className="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3">
-                <div className="d-flex align-items-center gap-2">
-                  <div className="form-check form-switch mb-0 d-flex align-items-center gap-2">
-                    <input
-                      className="form-check-input mt-0"
-                      type="checkbox"
-                      role="switch"
-                      id={`slide-active-${slide.id}`}
-                      checked={slide.isActive !== false}
-                      onChange={() => handleToggleActive(slide.id)}
-                      style={{ cursor: "pointer" }}
-                    />
-                    <label
-                      className={`form-check-label small fw-semibold ${
-                        slide.isActive !== false ? "text-success" : "text-muted"
-                      }`}
-                      htmlFor={`slide-active-${slide.id}`}
-                      style={{ cursor: "pointer" }}
+                {/* Right 3 cols: 2 Stacked Side Banners matching exact slider height */}
+                <div className="col-lg-3 d-flex flex-column gap-3" style={{ height: 340 }}>
+                  {sideBanners.map((slot, idx) => (
+                    <div
+                      key={slot.id}
+                      className="position-relative rounded-4 overflow-hidden bg-secondary-subtle flex-grow-1 shadow-sm"
+                      style={{ minHeight: 0 }}
                     >
-                      {slide.isActive !== false ? "Active on Storefront" : "Hidden"}
-                    </label>
-                  </div>
-                </div>
-
-                <div className="d-flex align-items-center gap-2 flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEdit(slide)}
-                    className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1 px-2.5"
-                    title="Edit slide"
-                  >
-                    <i className="bi bi-pencil-square"></i>
-                    <span>Edit</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(slide.id)}
-                    className="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1 px-2.5"
-                    title="Remove slide"
-                  >
-                    <i className="bi bi-trash"></i>
-                    <span>Delete</span>
-                  </button>
+                      {slot.isActive && slot.imageUrl ? (
+                        <img
+                          src={resolveSettingMediaUrl(slot.imageUrl)}
+                          alt={slot.altText || `Side banner ${idx + 1}`}
+                          className="w-100 h-100"
+                          style={{ objectFit: "cover", display: "block" }}
+                        />
+                      ) : (
+                        <div className="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-muted p-2 text-center">
+                          <i className="bi bi-aspect-ratio fs-4 mb-1"></i>
+                          <small className="fw-medium">Side Banner {idx + 1}</small>
+                          <span style={{ fontSize: "0.7rem" }}>600×340 (16:9)</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ) : (
+              /* Tablet (16:7) & Mobile (16:9) Preview Layout */
+              <div className="d-flex flex-column gap-3">
+                <div
+                  className="position-relative rounded-4 overflow-hidden bg-dark shadow-sm"
+                  style={{
+                    aspectRatio: previewDevice === "tablet" ? "16 / 7" : "16 / 9",
+                  }}
+                >
+                  {currentResolved?.url ? (
+                    <>
+                      <img
+                        src={resolveSettingMediaUrl(currentResolved.url)}
+                        alt={currentPreviewSlide?.altText || "Hero preview"}
+                        className="w-100 h-100"
+                        style={{ objectFit: "cover", display: "block" }}
+                      />
+                      {currentResolved.fallbackFrom && (
+                        <span
+                          className="badge position-absolute top-0 end-0 m-2"
+                          style={{
+                            backgroundColor: "rgba(15, 23, 42, 0.72)",
+                            fontSize: "0.68rem",
+                          }}
+                        >
+                          Fallback: {currentResolved.fallbackFrom} image
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <div className="w-100 h-100 d-flex align-items-center justify-content-center text-white-50 small">
+                      No active hero slide
+                    </div>
+                  )}
 
-      {/* Slide Edit / Create Modal (Bootstrap 5) */}
+                  {activeBanners.length > 1 && (
+                    <div
+                      className="position-absolute bottom-0 start-50 translate-middle-x mb-2 px-2 py-1 rounded-pill d-flex align-items-center gap-1"
+                      style={{ background: "rgba(15, 23, 42, 0.5)", backdropFilter: "blur(6px)" }}
+                    >
+                      {activeBanners.map((b, idx) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => setPreviewIndex(idx)}
+                          className="border-0 p-0 rounded-pill"
+                          style={{
+                            width: idx === safePreviewIndex ? 18 : 6,
+                            height: 6,
+                            backgroundColor:
+                              idx === safePreviewIndex ? "#F97316" : "rgba(255,255,255,0.55)",
+                          }}
+                          aria-label={`Slide ${idx + 1}`}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2 Side Banners side-by-side below slider */}
+                <div className="row g-2">
+                  {sideBanners.map((slot, idx) => (
+                    <div className="col-6" key={slot.id}>
+                      <div
+                        className="rounded-3 overflow-hidden bg-secondary-subtle shadow-sm"
+                        style={{ aspectRatio: "16 / 9" }}
+                      >
+                        {slot.isActive && slot.imageUrl ? (
+                          <img
+                            src={resolveSettingMediaUrl(slot.imageUrl)}
+                            alt={slot.altText || `Side banner ${idx + 1}`}
+                            className="w-100 h-100"
+                            style={{ objectFit: "cover", display: "block" }}
+                          />
+                        ) : (
+                          <div className="w-100 h-100 d-flex align-items-center justify-content-center text-muted" style={{ fontSize: "0.72rem" }}>
+                            Side {idx + 1}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 1: HERO SLIDER SLIDES LIST */}
+      <div>
+        <div className="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <h6 className="fw-bold mb-0 text-dark">
+              1. Main Hero Slider Slides ({banners.length})
+            </h6>
+            <small className="text-muted">
+              Screen-specific creatives: Desktop (1200×675), Tablet (1024×450), Mobile Web &amp; App (800×450).
+            </small>
+          </div>
+        </div>
+
+        {banners.length === 0 ? (
+          <div className="border border-dashed rounded-3 p-5 text-center bg-light">
+            <i className="bi bi-images display-5 text-secondary d-block mb-2"></i>
+            <h6 className="fw-semibold text-dark">No hero slides configured yet</h6>
+            <p className="text-muted small mb-3">
+              Add your first image or GIF slide with Desktop, Tablet, and Mobile artwork.
+            </p>
+            <button type="button" className="btn btn-primary btn-sm" onClick={openAddModal}>
+              <i className="bi bi-plus-lg me-1"></i> Add First Slide
+            </button>
+          </div>
+        ) : (
+          <div className="d-flex flex-column gap-2">
+            {banners.map((slide, index) => (
+              <div
+                key={slide.id}
+                className={`card border rounded-3 shadow-sm ${slide.isActive === false ? "opacity-75 bg-light" : "bg-white"}`}
+              >
+                <div className="card-body p-3 d-flex flex-wrap align-items-center gap-3">
+                  {/* Thumbnail */}
+                  <div
+                    className="rounded-3 overflow-hidden bg-dark flex-shrink-0 position-relative"
+                    style={{ width: 144, aspectRatio: "16 / 9" }}
+                  >
+                    <img
+                      src={resolveSettingMediaUrl(slide.imageUrl)}
+                      alt={slide.altText || `Slide ${index + 1}`}
+                      className="w-100 h-100"
+                      style={{ objectFit: "cover", display: "block" }}
+                    />
+                    {isGifUrl(slide.imageUrl) && (
+                      <span
+                        className="badge bg-warning text-dark position-absolute top-0 start-0 m-1"
+                        style={{ fontSize: "0.62rem" }}
+                      >
+                        GIF
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Metadata & Device Coverage Pills */}
+                  <div className="flex-grow-1 min-w-0">
+                    <div className="d-flex align-items-center gap-2 flex-wrap mb-1">
+                      <span className="fw-semibold text-dark text-truncate">
+                        {slide.altText || slide.title || `Hero Slide #${index + 1}`}
+                      </span>
+                      <span
+                        className={`badge rounded-pill ${slide.isActive !== false ? "bg-success-subtle text-success" : "bg-secondary-subtle text-secondary"}`}
+                        style={{ fontSize: "0.7rem" }}
+                      >
+                        {slide.isActive !== false ? "Active" : "Hidden"}
+                      </span>
+                    </div>
+
+                    <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                      <span className="badge bg-primary-subtle text-primary border border-primary-subtle" style={{ fontSize: "0.7rem" }}>
+                        <i className="bi bi-display me-1"></i>Desktop ✓
+                      </span>
+                      <span
+                        className={`badge border ${
+                          slide.tabletImageUrl
+                            ? "bg-success-subtle text-success border-success-subtle"
+                            : "bg-light text-muted"
+                        }`}
+                        style={{ fontSize: "0.7rem" }}
+                      >
+                        <i className="bi bi-tablet me-1"></i>
+                        {slide.tabletImageUrl ? "Tablet ✓" : "Tablet (Auto-fallback)"}
+                      </span>
+                      <span
+                        className={`badge border ${
+                          slide.mobileImageUrl
+                            ? "bg-success-subtle text-success border-success-subtle"
+                            : "bg-light text-muted"
+                        }`}
+                        style={{ fontSize: "0.7rem" }}
+                      >
+                        <i className="bi bi-phone me-1"></i>
+                        {slide.mobileImageUrl ? "Mobile ✓" : "Mobile (Auto-fallback)"}
+                      </span>
+                    </div>
+
+                    <div className="small text-muted text-truncate">
+                      <i className="bi bi-link-45deg me-1"></i>
+                      {slide.linkUrl ? (
+                        <code className="text-primary">{slide.linkUrl}</code>
+                      ) : (
+                        <span>Non-clickable (no link)</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-secondary"
+                      disabled={index === 0}
+                      onClick={() => handleMoveSlide(index, -1)}
+                      title="Move up"
+                    >
+                      <i className="bi bi-arrow-up"></i>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-secondary"
+                      disabled={index === banners.length - 1}
+                      onClick={() => handleMoveSlide(index, 1)}
+                      title="Move down"
+                    >
+                      <i className="bi bi-arrow-down"></i>
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${slide.isActive !== false ? "btn-outline-warning" : "btn-outline-success"}`}
+                      onClick={() => handleToggleSlideActive(slide.id)}
+                      title={slide.isActive !== false ? "Hide slide" : "Show slide"}
+                    >
+                      <i className={`bi ${slide.isActive !== false ? "bi-eye-slash" : "bi-eye"}`}></i>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-primary"
+                      onClick={() => openEditModal(slide)}
+                      title="Edit slide"
+                    >
+                      <i className="bi bi-pencil"></i>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger"
+                      onClick={() => handleDeleteSlide(slide.id)}
+                      title="Delete slide"
+                    >
+                      <i className="bi bi-trash"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* SECTION 2: RIGHT SIDE BANNERS (2 FIXED SLOTS) */}
+      <div className="pt-3 border-top">
+        <div className="mb-3">
+          <h6 className="fw-bold mb-0 text-dark">
+            2. Right Side Promo Banners (2 Slots)
+          </h6>
+          <small className="text-muted">
+            Single image or GIF per slot (recommended 380×222). Shown stacked on Desktop right,
+            and side-by-side below the slider on Tablet, Mobile Web &amp; Mobile App.
+          </small>
+        </div>
+
+        {sideUploadError && (
+          <div className="alert alert-danger py-2 px-3 small mb-3 d-flex justify-content-between align-items-center">
+            <span>{sideUploadError}</span>
+            <button
+              type="button"
+              className="btn-close btn-sm"
+              onClick={() => setSideUploadError(null)}
+            />
+          </div>
+        )}
+
+        <div className="row g-3">
+          {([0, 1] as const).map((slotIndex) => {
+            const slot = sideBanners[slotIndex];
+            const isUploading = uploadingField === `side-${slotIndex}`;
+            return (
+              <div className="col-md-6" key={slot.id}>
+                <div className="card border rounded-3 h-100 shadow-sm">
+                  <div className="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+                    <span className="fw-semibold small text-dark">
+                      Side Banner {slotIndex + 1}{" "}
+                      <span className="text-muted fw-normal">
+                        ({slotIndex === 0 ? "Top / Left" : "Bottom / Right"})
+                      </span>
+                    </span>
+                    <div className="form-check form-switch m-0">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        id={`side-active-${slotIndex}`}
+                        checked={slot.isActive !== false}
+                        onChange={(e) =>
+                          updateSideSlot(slotIndex, { isActive: e.target.checked })
+                        }
+                      />
+                      <label
+                        className="form-check-label small text-muted"
+                        htmlFor={`side-active-${slotIndex}`}
+                      >
+                        Active
+                      </label>
+                    </div>
+                  </div>
+                  <div className="card-body p-3 d-flex flex-column gap-3">
+                    {/* 16:9 Upload Preview */}
+                    <div
+                      className="position-relative rounded-3 overflow-hidden border bg-light"
+                      style={{ aspectRatio: "16 / 9" }}
+                    >
+                      {slot.imageUrl ? (
+                        <>
+                          <img
+                            src={resolveSettingMediaUrl(slot.imageUrl)}
+                            alt={slot.altText || `Side banner ${slotIndex + 1}`}
+                            className="w-100 h-100"
+                            style={{ objectFit: "cover", display: "block" }}
+                          />
+                          {isGifUrl(slot.imageUrl) && (
+                            <span className="badge bg-warning text-dark position-absolute top-0 start-0 m-2">
+                              GIF
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger position-absolute top-0 end-0 m-2 shadow-sm"
+                            onClick={() => updateSideSlot(slotIndex, { imageUrl: "" })}
+                            title="Remove image"
+                          >
+                            <i className="bi bi-x-lg"></i>
+                          </button>
+                        </>
+                      ) : (
+                        <div className="w-100 h-100 d-flex flex-column align-items-center justify-content-center text-muted p-3 text-center">
+                          <i className="bi bi-cloud-arrow-up fs-3 mb-1 text-primary"></i>
+                          <div className="small fw-medium">Upload Image or GIF</div>
+                          <span style={{ fontSize: "0.72rem" }}>Recommended: 380×222 · Max 10MB</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Upload + URL Input */}
+                    <div className="input-group input-group-sm">
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="Image/GIF URL or upload →"
+                        value={slot.imageUrl}
+                        onChange={(e) =>
+                          updateSideSlot(slotIndex, { imageUrl: e.target.value })
+                        }
+                      />
+                      <input
+                        ref={sideFileRefs[slotIndex]}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
+                        className="d-none"
+                        onChange={(e) => handleUploadSideImage(e, slotIndex)}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-outline-primary"
+                        disabled={isUploading}
+                        onClick={() => sideFileRefs[slotIndex]?.current?.click()}
+                      >
+                        {isUploading ? (
+                          <span className="spinner-border spinner-border-sm" />
+                        ) : (
+                          <>
+                            <i className="bi bi-upload me-1"></i>Upload
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Link & Alt */}
+                    <div className="row g-2">
+                      <div className="col-12">
+                        <label className="form-label small fw-medium mb-1">
+                          Click Link URL <span className="text-muted fw-normal">(Optional)</span>
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="/flash-sale or https://..."
+                          value={slot.linkUrl || ""}
+                          onChange={(e) =>
+                            updateSideSlot(slotIndex, { linkUrl: e.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="col-12">
+                        <label className="form-label small fw-medium mb-1">
+                          Alt Text <span className="text-muted fw-normal">(SEO / Accessibility)</span>
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control form-control-sm"
+                          placeholder="e.g., Mega Flash Deals 60% Off"
+                          value={slot.altText || ""}
+                          onChange={(e) =>
+                            updateSideSlot(slotIndex, { altText: e.target.value })
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ADD / EDIT HERO SLIDE MODAL */}
       {isModalOpen && (
         <div
-          className="modal fade show d-block"
+          className="modal d-block"
           tabIndex={-1}
-          role="dialog"
-          aria-modal="true"
-          style={{ backgroundColor: "rgba(15, 23, 42, 0.55)" }}
+          style={{ backgroundColor: "rgba(15, 23, 42, 0.55)", zIndex: 1055 }}
         >
           <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-            <div className="modal-content border-0 shadow-lg">
-              <div className="modal-header bg-body-tertiary">
-                <h5 className="modal-title fw-bold text-body d-flex align-items-center gap-2">
-                  <i className="bi bi-images text-primary"></i>
-                  <span>
-                    {editingBanner ? "Edit Hero Banner Slide" : "Add New Hero Banner"}
-                  </span>
-                </h5>
+            <form className="modal-content border-0 shadow-lg rounded-4" onSubmit={handleSaveModal}>
+              <div className="modal-header border-bottom px-4 py-3">
+                <div>
+                  <h5 className="modal-title fw-bold mb-0">
+                    {editingBanner ? "Edit Hero Slide" : "Add New Hero Slide"}
+                  </h5>
+                  <small className="text-muted">
+                    Pure image/GIF slide — no text overlays are rendered on the storefront.
+                  </small>
+                </div>
                 <button
                   type="button"
                   className="btn-close"
                   onClick={() => setIsModalOpen(false)}
-                  aria-label="Close"
-                ></button>
+                />
               </div>
 
-              <form onSubmit={handleSaveModal}>
-                <div className="modal-body p-4">
-                  {uploadError && (
-                    <div className="alert alert-danger py-2 px-3 small mb-3">
-                      <i className="bi bi-exclamation-triangle-fill me-2"></i>
-                      {uploadError}
-                    </div>
-                  )}
+              <div className="modal-body px-4 py-3 d-flex flex-column gap-4">
+                {uploadError && (
+                  <div className="alert alert-danger py-2 px-3 small mb-0">
+                    <i className="bi bi-exclamation-triangle me-2"></i>
+                    {uploadError}
+                  </div>
+                )}
 
-                  <div className="row g-3">
-                    <div className="col-12">
-                      <label className="form-label small fw-semibold text-body">
-                        Headline Title <span className="text-danger">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={formData.title}
-                        onChange={(e) =>
-                          setFormData({ ...formData, title: e.target.value })
-                        }
-                        placeholder="e.g. Next-Gen Gaming Laptops"
-                        className="form-control form-control-sm"
-                      />
-                    </div>
-
-                    <div className="col-12">
-                      <label className="form-label small fw-semibold text-body">
-                        Tagline / Subtitle
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.subtitle || ""}
-                        onChange={(e) =>
-                          setFormData({ ...formData, subtitle: e.target.value })
-                        }
-                        placeholder="e.g. Powered by RTX 4090 GPUs with up to 240Hz OLED screens"
-                        className="form-control form-control-sm"
-                      />
-                    </div>
-
-                    {/* Web / Default Hero Image */}
-                    <div className="col-12">
-                      <div className="d-flex align-items-center justify-content-between mb-1">
-                        <label className="form-label small fw-semibold text-body mb-0">
-                          Web / Default Banner Image <span className="text-danger">*</span>
+                {/* 3 Screen-Based Media Upload Cards */}
+                <div className="row g-3">
+                  {/* DESKTOP (Required) */}
+                  <div className="col-12">
+                    <div className="p-3 border rounded-3 bg-light">
+                      <div className="d-flex justify-content-between align-items-center mb-2">
+                        <label className="fw-semibold small mb-0 text-dark">
+                          <i className="bi bi-display text-primary me-1"></i>
+                          Desktop Image / GIF <span className="text-danger">*</span>
                         </label>
-                        <button
-                          type="button"
-                          disabled={uploadingField !== null}
-                          onClick={() => webFileRef.current?.click()}
-                          className="btn btn-outline-primary btn-sm py-0 px-2"
-                        >
-                          <i className="bi bi-cloud-upload me-1"></i>
-                          {uploadingField === "web" ? "Uploading..." : "Upload Image"}
-                        </button>
-                        <input
-                          ref={webFileRef}
-                          type="file"
-                          accept=".jpg,.jpeg,.png,.webp,.svg,.gif"
-                          className="d-none"
-                          onChange={(e) => void handleUploadImage(e, "web")}
-                        />
+                        <span className="badge bg-primary-subtle text-primary" style={{ fontSize: "0.7rem" }}>
+                          Wide · Recommended 1150×460 · Max 10MB
+                        </span>
                       </div>
-                      <input
-                        type="text"
-                        required
-                        value={formData.imageUrl}
-                        onChange={(e) =>
-                          setFormData({ ...formData, imageUrl: e.target.value })
-                        }
-                        placeholder="Upload above or paste /uploads/banners/... or https://..."
-                        className="form-control form-control-sm font-monospace"
-                      />
-                    </div>
 
-                    {/* Optional Mobile Hero Image */}
-                    <div className="col-12">
-                      <div className="d-flex align-items-center justify-content-between mb-1">
-                        <label className="form-label small fw-semibold text-body mb-0">
-                          Mobile Banner Image{" "}
-                          <span className="text-muted fw-normal">
-                            (Optional — falls back to Web image)
-                          </span>
-                        </label>
+                      {formData.imageUrl && (
+                        <div
+                          className="rounded-3 overflow-hidden bg-dark mb-2 position-relative"
+                          style={{ maxHeight: 200, aspectRatio: "16 / 9" }}
+                        >
+                          <img
+                            src={resolveSettingMediaUrl(formData.imageUrl)}
+                            alt="Desktop preview"
+                            className="w-100 h-100"
+                            style={{ objectFit: "cover", display: "block" }}
+                          />
+                        </div>
+                      )}
+
+                      <div className="input-group input-group-sm">
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Paste Desktop image/GIF URL or upload →"
+                          value={formData.imageUrl}
+                          onChange={(e) =>
+                            setFormData((prev) => ({ ...prev, imageUrl: e.target.value }))
+                          }
+                          required
+                        />
+                        <input
+                          ref={desktopFileRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
+                          className="d-none"
+                          onChange={(e) => handleUploadSlideImage(e, "desktop")}
+                        />
                         <button
                           type="button"
-                          disabled={uploadingField !== null}
-                          onClick={() => mobileFileRef.current?.click()}
-                          className="btn btn-outline-secondary btn-sm py-0 px-2"
+                          className="btn btn-primary"
+                          disabled={uploadingField === "desktop"}
+                          onClick={() => desktopFileRef.current?.click()}
                         >
-                          <i className="bi bi-phone me-1"></i>
-                          {uploadingField === "mobile"
-                            ? "Uploading..."
-                            : "Upload Mobile Image"}
+                          {uploadingField === "desktop" ? (
+                            <span className="spinner-border spinner-border-sm" />
+                          ) : (
+                            <>
+                              <i className="bi bi-upload me-1"></i>Upload
+                            </>
+                          )}
                         </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* TABLET (Optional) */}
+                  <div className="col-md-6">
+                    <div className="p-3 border rounded-3 bg-white h-100">
+                      <div className="d-flex justify-content-between align-items-center mb-2">
+                        <label className="fw-semibold small mb-0 text-dark">
+                          <i className="bi bi-tablet text-info me-1"></i>
+                          Tablet Image / GIF
+                        </label>
+                        <span className="badge bg-light text-muted border" style={{ fontSize: "0.68rem" }}>
+                          16:7 · 1024×450
+                        </span>
+                      </div>
+
+                      {formData.tabletImageUrl ? (
+                        <div
+                          className="rounded-3 overflow-hidden bg-dark mb-2 position-relative"
+                          style={{ aspectRatio: "16 / 7" }}
+                        >
+                          <img
+                            src={resolveSettingMediaUrl(formData.tabletImageUrl)}
+                            alt="Tablet preview"
+                            className="w-100 h-100"
+                            style={{ objectFit: "cover", display: "block" }}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 py-0 px-1"
+                            onClick={() =>
+                              setFormData((prev) => ({ ...prev, tabletImageUrl: "" }))
+                            }
+                          >
+                            <i className="bi bi-x"></i>
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="small text-muted mb-2">
+                          Optional — auto-uses Desktop image if left empty.
+                        </div>
+                      )}
+
+                      <div className="input-group input-group-sm">
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Tablet image/GIF URL..."
+                          value={formData.tabletImageUrl || ""}
+                          onChange={(e) =>
+                            setFormData((prev) => ({ ...prev, tabletImageUrl: e.target.value }))
+                          }
+                        />
+                        <input
+                          ref={tabletFileRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
+                          className="d-none"
+                          onChange={(e) => handleUploadSlideImage(e, "tablet")}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary"
+                          disabled={uploadingField === "tablet"}
+                          onClick={() => tabletFileRef.current?.click()}
+                        >
+                          {uploadingField === "tablet" ? (
+                            <span className="spinner-border spinner-border-sm" />
+                          ) : (
+                            <i className="bi bi-upload"></i>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* MOBILE WEB & APP (Optional) */}
+                  <div className="col-md-6">
+                    <div className="p-3 border rounded-3 bg-white h-100">
+                      <div className="d-flex justify-content-between align-items-center mb-2">
+                        <label className="fw-semibold small mb-0 text-dark">
+                          <i className="bi bi-phone text-success me-1"></i>
+                          Mobile Web &amp; App
+                        </label>
+                        <span className="badge bg-light text-muted border" style={{ fontSize: "0.68rem" }}>
+                          16:9 · 800×450
+                        </span>
+                      </div>
+
+                      {formData.mobileImageUrl ? (
+                        <div
+                          className="rounded-3 overflow-hidden bg-dark mb-2 position-relative"
+                          style={{ aspectRatio: "16 / 9" }}
+                        >
+                          <img
+                            src={resolveSettingMediaUrl(formData.mobileImageUrl)}
+                            alt="Mobile preview"
+                            className="w-100 h-100"
+                            style={{ objectFit: "cover", display: "block" }}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 py-0 px-1"
+                            onClick={() =>
+                              setFormData((prev) => ({ ...prev, mobileImageUrl: "" }))
+                            }
+                          >
+                            <i className="bi bi-x"></i>
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="small text-muted mb-2">
+                          Optional — auto-falls back to Tablet or Desktop.
+                        </div>
+                      )}
+
+                      <div className="input-group input-group-sm">
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Mobile image/GIF URL..."
+                          value={formData.mobileImageUrl || ""}
+                          onChange={(e) =>
+                            setFormData((prev) => ({ ...prev, mobileImageUrl: e.target.value }))
+                          }
+                        />
                         <input
                           ref={mobileFileRef}
                           type="file"
-                          accept=".jpg,.jpeg,.png,.webp,.svg,.gif"
+                          accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
                           className="d-none"
-                          onChange={(e) => void handleUploadImage(e, "mobile")}
+                          onChange={(e) => handleUploadSlideImage(e, "mobile")}
                         />
-                      </div>
-                      <input
-                        type="text"
-                        value={formData.mobileImageUrl || ""}
-                        onChange={(e) =>
-                          setFormData({ ...formData, mobileImageUrl: e.target.value })
-                        }
-                        placeholder="Optional mobile-cropped banner URL"
-                        className="form-control form-control-sm font-monospace"
-                      />
-                    </div>
-
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-body">
-                        CTA Button Text
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.ctaText || ""}
-                        onChange={(e) =>
-                          setFormData({ ...formData, ctaText: e.target.value })
-                        }
-                        placeholder="Explore Now"
-                        className="form-control form-control-sm"
-                      />
-                    </div>
-
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-body">
-                        Target Link URL
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.linkUrl || ""}
-                        onChange={(e) =>
-                          setFormData({ ...formData, linkUrl: e.target.value })
-                        }
-                        placeholder="/shop"
-                        className="form-control form-control-sm font-monospace"
-                      />
-                    </div>
-
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold text-body">
-                        Badge Pill Text
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.badgeText || ""}
-                        onChange={(e) =>
-                          setFormData({ ...formData, badgeText: e.target.value })
-                        }
-                        placeholder="HOT DEAL, NEW LAUNCH"
-                        className="form-control form-control-sm"
-                      />
-                    </div>
-
-                    <div className="col-md-6">
-                      <label className="form-label small fw-semibold text-body">
-                        Sort Order
-                      </label>
-                      <input
-                        type="number"
-                        value={formData.sortOrder}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            sortOrder: parseInt(e.target.value, 10) || 0,
-                          })
-                        }
-                        className="form-control form-control-sm"
-                      />
-                    </div>
-
-                    <div className="col-md-6 d-flex align-items-end pb-1">
-                      <div className="form-check form-switch">
-                        <input
-                          className="form-check-input"
-                          type="checkbox"
-                          role="switch"
-                          id="heroBannerActiveSwitch"
-                          checked={formData.isActive}
-                          onChange={(e) =>
-                            setFormData({ ...formData, isActive: e.target.checked })
-                          }
-                        />
-                        <label
-                          className="form-check-label small fw-semibold text-body"
-                          htmlFor="heroBannerActiveSwitch"
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary"
+                          disabled={uploadingField === "mobile"}
+                          onClick={() => mobileFileRef.current?.click()}
                         >
-                          Display Active on Storefront
-                        </label>
+                          {uploadingField === "mobile" ? (
+                            <span className="spinner-border spinner-border-sm" />
+                          ) : (
+                            <i className="bi bi-upload"></i>
+                          )}
+                        </button>
                       </div>
                     </div>
-
-                    {/* Live Preview Snippet */}
-                    {formData.imageUrl && (
-                      <div className="col-12">
-                        <div className="p-2 rounded-3 border bg-body-tertiary">
-                          <div className="small fw-semibold text-muted text-uppercase mb-2">
-                            Slide Preview
-                          </div>
-                          <div
-                            className="position-relative rounded-2 overflow-hidden bg-dark text-white p-3 d-flex flex-column justify-content-end"
-                            style={{ height: "130px" }}
-                          >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={resolveSettingMediaUrl(formData.imageUrl)}
-                              alt="Preview"
-                              className="position-absolute top-0 start-0 w-100 h-100 object-fit-cover"
-                              style={{ opacity: 0.5 }}
-                              onError={(e) => {
-                                (e.target as HTMLElement).style.display = "none";
-                              }}
-                            />
-                            <div className="position-relative" style={{ zIndex: 1 }}>
-                              {formData.badgeText && (
-                                <span className="badge text-bg-warning text-uppercase mb-1">
-                                  {formData.badgeText}
-                                </span>
-                              )}
-                              <h6 className="fw-bold mb-0 text-truncate text-white">
-                                {formData.title || "Headline Title"}
-                              </h6>
-                              <p
-                                className="small mb-0 text-truncate text-light"
-                                style={{ opacity: 0.85 }}
-                              >
-                                {formData.subtitle || "Promotional subtitle"}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 </div>
 
-                <div className="modal-footer bg-body-tertiary">
-                  <button
-                    type="button"
-                    onClick={() => setIsModalOpen(false)}
-                    className="btn btn-secondary btn-sm"
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary btn-sm px-3">
-                    {editingBanner ? "Update Slide" : "Add Slide"}
-                  </button>
+                {/* Click Link & Metadata */}
+                <div className="row g-3">
+                  <div className="col-md-7">
+                    <label className="form-label small fw-semibold mb-1">
+                      Click Link URL <span className="text-muted fw-normal">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="/flash-sale, /products/slug, or https://..."
+                      value={formData.linkUrl || ""}
+                      onChange={(e) =>
+                        setFormData((prev) => ({ ...prev, linkUrl: e.target.value }))
+                      }
+                    />
+                    <div className="d-flex flex-wrap gap-1 mt-1">
+                      {QUICK_LINKS.map((q) => (
+                        <button
+                          key={q.value}
+                          type="button"
+                          className="btn btn-light border py-0 px-2"
+                          style={{ fontSize: "0.7rem" }}
+                          onClick={() =>
+                            setFormData((prev) => ({ ...prev, linkUrl: q.value }))
+                          }
+                        >
+                          {q.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="col-md-5">
+                    <label className="form-label small fw-semibold mb-1">
+                      Alt Text / Admin Label <span className="text-muted fw-normal">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control form-control-sm"
+                      placeholder="e.g., Winter Tech Campaign"
+                      value={formData.altText || ""}
+                      onChange={(e) =>
+                        setFormData((prev) => ({ ...prev, altText: e.target.value }))
+                      }
+                    />
+                    <div className="form-text" style={{ fontSize: "0.7rem" }}>
+                      Used for SEO &amp; screen readers only (not shown on banner).
+                    </div>
+                  </div>
+
+                  <div className="col-12 d-flex align-items-center justify-content-between pt-2 border-top">
+                    <div className="form-check form-switch">
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        id="slide-active-toggle"
+                        checked={formData.isActive}
+                        onChange={(e) =>
+                          setFormData((prev) => ({ ...prev, isActive: e.target.checked }))
+                        }
+                      />
+                      <label className="form-check-label small fw-medium" htmlFor="slide-active-toggle">
+                        Active on Storefront &amp; Mobile App
+                      </label>
+                    </div>
+                  </div>
                 </div>
-              </form>
-            </div>
+              </div>
+
+              <div className="modal-footer border-top px-4 py-3">
+                <button
+                  type="button"
+                  className="btn btn-light btn-sm px-3"
+                  onClick={() => setIsModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm px-4"
+                  disabled={!!uploadingField}
+                >
+                  {editingBanner ? "Update Slide" : "Add Slide"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

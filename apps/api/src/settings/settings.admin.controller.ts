@@ -32,6 +32,7 @@ import { PermissionsGuard } from '../auth/guards/permissions.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import {
   createImageUploadOptions,
+  MAX_HERO_BANNER_FILE_SIZE,
   type StoredMediaDerivatives,
 } from '../common/uploads/image-upload.js';
 import {
@@ -107,7 +108,10 @@ export class SettingsAdminController {
     },
   })
   @UseInterceptors(
-    FileInterceptor('file', createImageUploadOptions('banners', 'hero')),
+    FileInterceptor(
+      'file',
+      createImageUploadOptions('banners', 'hero', undefined, MAX_HERO_BANNER_FILE_SIZE),
+    ),
   )
   async uploadHeroBannerImage(
     @UploadedFile() file?: Express.Multer.File & { mediaDerivatives?: StoredMediaDerivatives },

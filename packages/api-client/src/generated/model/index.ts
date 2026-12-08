@@ -119,6 +119,7 @@ export * from './facetAttributeValueDto';
 export * from './facetAttributeValueDtoColorCode';
 export * from './facetAttributeValueDtoLabel';
 export * from './heroBannerItemDto';
+export * from './heroSideBannerItemDto';
 export * from './homeCollectionResponseDto';
 export * from './homeCollectionResponseDtoBadgeText';
 export * from './homeCollectionResponseDtoBannerUrl';

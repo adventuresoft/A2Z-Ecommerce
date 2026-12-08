@@ -102,18 +102,15 @@ export class SettingsService {
   }
 
   private validateSettingValue(key: string, value: string): void {
-    if (key === 'storefront.hero_banners') {
+    if (key === 'storefront.hero_banners' || key === 'storefront.hero_side_banners') {
       try {
         const parsed = JSON.parse(value);
         if (!Array.isArray(parsed)) {
-          throw new Error('Expected an array of hero banners');
+          throw new Error(`Expected an array for ${key}`);
         }
         for (const item of parsed) {
           if (!item.id || typeof item.id !== 'string') {
             throw new Error('Each banner must have an id string');
-          }
-          if (!item.title || typeof item.title !== 'string') {
-            throw new Error('Each banner must have a title string');
           }
           if (!item.imageUrl || typeof item.imageUrl !== 'string') {
             throw new Error('Each banner must have an imageUrl string');
@@ -121,7 +118,7 @@ export class SettingsService {
         }
       } catch (err: any) {
         throw new BadRequestException(
-          `Invalid storefront.hero_banners payload: ${err.message}`,
+          `Invalid ${key} payload: ${err.message}`,
         );
       }
     }
@@ -151,6 +148,17 @@ export class SettingsService {
       result.heroBanners = result['storefront.hero_banners']
         .filter((b: any) => b.isActive !== false)
         .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    }
+
+    // Include processed active heroSideBanners array if present (max 2 slots)
+    if (
+      result['storefront.hero_side_banners'] &&
+      Array.isArray(result['storefront.hero_side_banners'])
+    ) {
+      result.heroSideBanners = result['storefront.hero_side_banners']
+        .filter((b: any) => b.isActive !== false && b.imageUrl)
+        .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+        .slice(0, 2);
     }
 
     return result;
@@ -237,7 +245,9 @@ export class SettingsService {
     await this.prisma.$transaction(async (tx) => {
       for (const item of dto.settings) {
         this.validateSettingValue(item.key, item.value);
-        const isHeroBanners = item.key === 'storefront.hero_banners';
+        const isHeroBanners =
+          item.key === 'storefront.hero_banners' ||
+          item.key === 'storefront.hero_side_banners';
         await tx.storeSetting.upsert({
           where: { key: item.key },
           update: {

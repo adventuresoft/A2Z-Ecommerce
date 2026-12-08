@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { HeroBannerItemDto } from './hero-banner.dto.js';
+import { HeroBannerItemDto, HeroSideBannerItemDto } from './hero-banner.dto.js';
 
 export class PublicSettingsResponseDto {
   @ApiPropertyOptional({ example: 'A to Z Ecommerce' })
@@ -22,6 +22,9 @@ export class PublicSettingsResponseDto {
 
   @ApiPropertyOptional({ type: [HeroBannerItemDto] })
   heroBanners?: HeroBannerItemDto[];
+
+  @ApiPropertyOptional({ type: [HeroSideBannerItemDto] })
+  heroSideBanners?: HeroSideBannerItemDto[];
 
   [key: string]: unknown;
 }

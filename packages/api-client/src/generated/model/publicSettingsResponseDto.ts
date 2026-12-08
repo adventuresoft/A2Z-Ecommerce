@@ -6,6 +6,7 @@
  * OpenAPI spec version: 1.0
  */
 import type { HeroBannerItemDto } from './heroBannerItemDto';
+import type { HeroSideBannerItemDto } from './heroSideBannerItemDto';
 
 export interface PublicSettingsResponseDto {
   store_name?: string;
@@ -15,4 +16,5 @@ export interface PublicSettingsResponseDto {
   'mobile.min_supported_version'?: string;
   'mobile.latest_version'?: string;
   heroBanners?: HeroBannerItemDto[];
+  heroSideBanners?: HeroSideBannerItemDto[];
 }

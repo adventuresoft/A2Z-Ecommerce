@@ -8,6 +8,7 @@ import { promises as fsp } from 'node:fs';
 import sharp from 'sharp';
 
 export const MAX_IMAGE_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+export const MAX_HERO_BANNER_FILE_SIZE = 10 * 1024 * 1024; // 10 MB (supports animated GIFs)
 export const ALLOWED_IMAGE_MIME_REGEX = /\/(jpg|jpeg|png|webp|svg\+xml|gif)$/i;
 const RASTER_OPTIMIZABLE_MIME_REGEX = /^image\/(jpg|jpeg|png|webp)$/i;
 
@@ -165,6 +166,7 @@ export function createImageUploadOptions(
   subdir: string,
   filePrefix: string,
   storage?: MediaStorageAdapter,
+  maxFileSize: number = MAX_IMAGE_FILE_SIZE,
 ): MulterOptions {
   return {
     storage: createOptimizedStorageEngine(subdir, filePrefix, storage),
@@ -180,7 +182,7 @@ export function createImageUploadOptions(
       cb(null, true);
     },
     limits: {
-      fileSize: MAX_IMAGE_FILE_SIZE,
+      fileSize: maxFileSize,
     },
   };
 }
