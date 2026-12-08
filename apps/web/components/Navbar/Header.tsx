@@ -141,7 +141,7 @@ export function Header({
   }, []);
 
   return (
-    <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/90 sticky top-0 z-40 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+    <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/90 relative z-40 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 sm:gap-6">
         {/* Mobile menu button & Brand Logo Lockup */}
         <div className="flex items-center gap-2.5 shrink-0">

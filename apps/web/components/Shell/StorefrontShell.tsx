@@ -57,16 +57,18 @@ export function StorefrontShell({ children, hideFooter = false }: StorefrontShel
         <ScrollProgressBar />
         <TopUtilityBar />
         
-        <Header
-          cartCount={totalCartCount}
-          cartTotal={totalCartPrice}
-          wishlistCount={wishlistCount}
-          onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
-          onOpenCartModal={() => setIsCartModalOpen(true)}
-          onOpenWishlist={() => router.push("/wishlist")}
-        />
+        <div className="sticky top-0 z-40 w-full">
+          <Header
+            cartCount={totalCartCount}
+            cartTotal={totalCartPrice}
+            wishlistCount={wishlistCount}
+            onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+            onOpenCartModal={() => setIsCartModalOpen(true)}
+            onOpenWishlist={() => router.push("/wishlist")}
+          />
 
-        <MainNav />
+          <MainNav />
+        </div>
 
         <main id="main-content" className="flex-1 flex flex-col w-full" tabIndex={-1}>
           {children}
