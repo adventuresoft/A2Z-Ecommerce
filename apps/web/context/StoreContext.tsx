@@ -374,11 +374,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       ];
     });
 
-    addToast(
-      "Added to Cart",
-      `${product.title.substring(0, 32)}... has been added to your shopping bag.`,
-      "success"
-    );
     setIsCartModalOpen(true);
   };
 

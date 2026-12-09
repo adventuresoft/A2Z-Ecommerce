@@ -73,6 +73,7 @@ const EDITORIAL_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 interface HeroSliderProps {
   banners?: PublicHeroBannerItem[];
   sideBanners?: PublicHeroSideBannerItem[];
+  isLoading?: boolean;
 }
 
 function BannerLinkWrapper({
@@ -148,7 +149,11 @@ const slideVariants = {
         },
 };
 
-export function HeroSlider({ banners, sideBanners }: HeroSliderProps = {}) {
+export function HeroSlider({
+  banners,
+  sideBanners,
+  isLoading = false,
+}: HeroSliderProps = {}) {
   const prefersReducedMotion = useSafeReducedMotion();
   const touchStartX = useRef<number | null>(null);
 
@@ -272,6 +277,26 @@ export function HeroSlider({ banners, sideBanners }: HeroSliderProps = {}) {
       else handlePrev();
     }
   };
+
+  if (isLoading && !banners && !sideBanners) {
+    return (
+      <section
+        aria-label="Loading featured promotions"
+        aria-busy="true"
+        className="relative overflow-hidden bg-gradient-to-b from-white via-[#F8FAFC] to-[#F8FAFC] pt-3 pb-4 sm:pt-4 sm:pb-5"
+      >
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 lg:gap-5 items-stretch">
+            <div className="lg:col-span-9 aspect-[16/9] md:aspect-[16/7] lg:aspect-auto lg:h-[400px] xl:h-[460px] rounded-[18px] sm:rounded-[20px] bg-slate-200/80 animate-pulse border border-slate-200/70" />
+            <div className="lg:col-span-3 lg:h-[400px] xl:h-[460px] grid grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 gap-3.5 sm:gap-4">
+              <div className="aspect-[16/9] lg:aspect-auto lg:h-full rounded-[16px] sm:rounded-[20px] bg-slate-200/80 animate-pulse border border-slate-200/70" />
+              <div className="aspect-[16/9] lg:aspect-auto lg:h-full rounded-[16px] sm:rounded-[20px] bg-slate-200/80 animate-pulse border border-slate-200/70" />
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section

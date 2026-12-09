@@ -23,7 +23,8 @@
     "hello": "Hello,",
     "signIn": "Sign in",
     "searchPlaceholder": "Search electronics, fashion, groceries...",
-    "shopByCategory": "Top Category",
+    "shopByCategory": "Featured Categories",
+    "shopByCategorySubtitle": "Explore our wide range of tech products",
     "flashDeals": "Special Deals",
     "featured": "Featured Products",
     "newArrivals": "New Arrivals",
@@ -165,6 +166,7 @@
     "shipped": "Shipped",
     "delivered": "Delivered",
     "services": "Account & Services",
+    "supportAndInfo": "Support & Info",
     "addresses": "Addresses",
     "notifications": "Notifications",
     "pushAlerts": "Push Alerts",
@@ -178,6 +180,14 @@
     "deleteConfirmTitle": "Delete Account Permanently?",
     "deleteConfirmBody": "Your profile, addresses, wishlist, and cart will be removed. Order history is kept for legal accounting.",
     "logout": "Sign Out"
+  },
+  "info": {
+    "aboutUs": "About Us",
+    "termsPrivacy": "Terms & Privacy Policy",
+    "termsPrivacyShort": "Terms & Privacy",
+    "helpFaq": "Help Center & FAQ",
+    "helpFaqShort": "Help & FAQ",
+    "rateUs": "Rate Us"
   },
   "update": {
     "forceTitle": "Update Required",

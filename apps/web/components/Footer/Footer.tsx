@@ -19,7 +19,7 @@ export function Footer() {
             >
               <div className="relative h-11 w-11 rounded-xl bg-white p-1 shrink-0 overflow-hidden shadow-sm flex items-center justify-center">
                 <Image
-                  src="/brand/Logo.png"
+                  src="/images/Logo.png"
                   alt="A to Z Ecommerce Logo"
                   width={44}
                   height={44}
@@ -116,7 +116,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/account/orders"
+                  href="/track-order"
                   className="hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded py-0.5 inline-block"
                 >
                   Track Your Order
@@ -149,26 +149,10 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/#brands"
+                  href="/brands"
                   className="hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded py-0.5 inline-block"
                 >
                   Official Brand Partners
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/corporate"
-                  className="hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded py-0.5 inline-block"
-                >
-                  Corporate &amp; Bulk Sales
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/careers"
-                  className="hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded py-0.5 inline-block"
-                >
-                  Career Opportunities
                 </Link>
               </li>
               <li>

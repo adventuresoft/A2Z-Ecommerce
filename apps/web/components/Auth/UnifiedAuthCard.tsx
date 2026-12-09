@@ -457,7 +457,7 @@ export function UnifiedAuthCard({
           >
             <div className="relative w-10 h-10 rounded-xl overflow-hidden bg-white p-1 border border-slate-200/80 flex items-center justify-center group-hover:border-slate-300 transition-colors">
               <Image
-                src="/brand/Logo.png"
+                src="/images/Logo.png"
                 alt="A to Z Ecommerce Logo"
                 width={36}
                 height={36}

@@ -26,6 +26,7 @@
     "prisma:push": "prisma db push",
     "prisma:studio": "prisma studio",
     "db:seed": "node --no-warnings prisma/seed.ts",
+    "db:seed:demo-catalog": "node --no-warnings prisma/seed-demo-catalog.ts",
     "db:seed:locations": "node --no-warnings prisma/seed-locations.ts",
     "db:seed:post-offices": "node --no-warnings prisma/seed-post-offices.ts",
     "db:seed:taxonomy": "node --no-warnings prisma/seed-taxonomy.ts",

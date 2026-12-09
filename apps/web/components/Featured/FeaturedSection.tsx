@@ -102,7 +102,7 @@ export function FeaturedSection({
                     <motion.div
                       layoutId={prefersReducedMotion ? undefined : "featuredCategoryTab"}
                       transition={{ type: "spring", stiffness: 450, damping: 34 }}
-                      className="absolute inset-0 bg-slate-900 rounded-xl shadow-xs -z-0"
+                      className="absolute inset-0 bg-slate-900 rounded-xl shadow-xs z-0"
                     />
                   )}
                   <span className="relative z-10">{tab.label}</span>

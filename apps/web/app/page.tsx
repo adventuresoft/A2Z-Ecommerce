@@ -23,6 +23,7 @@ export default function HomePage() {
   const { addToCart, toggleWishlist, wishlistIds } = useStore();
   const [curatedData, setCuratedData] = useState<CuratedProductsResponse | null>(null);
   const [publicSettings, setPublicSettings] = useState<PublicSettingsResponse | null>(null);
+  const [settingsLoading, setSettingsLoading] = useState(true);
   const [brands, setBrands] = useState<any[] | null>(null);
   const [categories, setCategories] = useState<BrowseCatalogCategory[] | null>(null);
   const [homeCollections, setHomeCollections] = useState<PublicHomeCollection[] | null>(null);
@@ -49,6 +50,7 @@ export default function HomePage() {
         if (settingsRes.status === "fulfilled" && settingsRes.value) {
           setPublicSettings(settingsRes.value);
         }
+        setSettingsLoading(false);
         if (brandsRes.status === "fulfilled" && Array.isArray(brandsRes.value)) {
           setBrands(brandsRes.value);
         }
@@ -63,6 +65,7 @@ export default function HomePage() {
         }
       } catch (err) {
         console.warn("Could not load dynamic homepage merchandising, using fallbacks:", err);
+        if (isMounted) setSettingsLoading(false);
       }
     }
 
@@ -78,6 +81,7 @@ export default function HomePage() {
       <HeroSlider
         banners={publicSettings?.heroBanners}
         sideBanners={publicSettings?.heroSideBanners}
+        isLoading={settingsLoading}
       />
 
       {/* 1.5. Storefront Value Propositions Strip (right below Hero Slider) */}

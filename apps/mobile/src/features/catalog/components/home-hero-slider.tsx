@@ -21,6 +21,7 @@ import { env } from '@/shared/config/env';
 import { azColors, spacing } from '@/shared/theme';
 
 const CARD_HORIZONTAL_MARGIN = spacing.md;
+const SIDE_GRID_GAP = 12;
 const AUTOPLAY_INTERVAL_MS = 5000;
 
 const isGifUrl = (url?: string | null) =>
@@ -77,9 +78,13 @@ interface HomeHeroSliderProps {
 function HeroSliderSkeleton({
   slideWidth,
   slideHeight,
+  sideCardWidth,
+  sideCardHeight,
 }: {
   slideWidth: number;
   slideHeight: number;
+  sideCardWidth: number;
+  sideCardHeight: number;
 }) {
   return (
     <View
@@ -95,8 +100,18 @@ function HeroSliderSkeleton({
         ]}
       />
       <View style={styles.sideGrid}>
-        <View style={styles.skeletonSideCard} />
-        <View style={styles.skeletonSideCard} />
+        <View
+          style={[
+            styles.skeletonSideCard,
+            { width: sideCardWidth, height: sideCardHeight },
+          ]}
+        />
+        <View
+          style={[
+            styles.skeletonSideCard,
+            { width: sideCardWidth, height: sideCardHeight },
+          ]}
+        />
       </View>
     </View>
   );
@@ -127,6 +142,10 @@ function HeroSlideCard({
   );
   const originalUri = resolveMediaUrl(preferredUrl, env.API_ORIGIN, 'original');
   const [useOriginal, setUseOriginal] = useState(isGif);
+
+  useEffect(() => {
+    setUseOriginal(isGif);
+  }, [preferredUrl, isGif]);
 
   const imageUri = useOriginal ? originalUri : mediumUri;
   const hasLink = !!banner.linkUrl?.trim();
@@ -180,9 +199,13 @@ function HeroSlideCard({
 
 function SideBannerCard({
   banner,
+  cardWidth,
+  cardHeight,
   onPress,
 }: {
   banner: HeroSideBannerItemDto;
+  cardWidth: number;
+  cardHeight: number;
   onPress: () => void;
 }) {
   const isGif = isGifUrl(banner.imageUrl);
@@ -194,9 +217,14 @@ function SideBannerCard({
   const originalUri = resolveMediaUrl(banner.imageUrl, env.API_ORIGIN, 'original');
   const [useOriginal, setUseOriginal] = useState(isGif);
 
+  useEffect(() => {
+    setUseOriginal(isGif);
+  }, [banner.imageUrl, isGif]);
+
   const imageUri = useOriginal ? originalUri : mediumUri;
   const hasLink = !!banner.linkUrl?.trim();
   const label = banner.altText?.trim() || 'Promotional banner';
+  const cardSizeStyle = { width: cardWidth, height: cardHeight };
 
   const mediaContent = imageUri ? (
     <Image
@@ -205,7 +233,7 @@ function SideBannerCard({
       cachePolicy="memory-disk"
       transition={isGif ? 0 : 200}
       autoplay={isGif}
-      style={styles.bgImage}
+      style={[styles.bgImage, cardSizeStyle]}
       onError={() => {
         if (!useOriginal && originalUri && originalUri !== mediumUri) {
           setUseOriginal(true);
@@ -217,7 +245,7 @@ function SideBannerCard({
   if (!hasLink) {
     return (
       <View
-        style={styles.sideCard}
+        style={[styles.sideCard, cardSizeStyle]}
         accessible
         accessibilityRole="image"
         accessibilityLabel={label}
@@ -229,7 +257,11 @@ function SideBannerCard({
 
   return (
     <Pressable
-      style={({ pressed }) => [styles.sideCard, pressed && styles.cardPressed]}
+      style={({ pressed }) => [
+        styles.sideCard,
+        cardSizeStyle,
+        pressed && styles.cardPressed,
+      ]}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -275,6 +307,15 @@ export function HomeHeroSlider({
     return active.length > 0 ? active : DEFAULT_MOBILE_SIDE_BANNERS;
   }, [sideBanners]);
 
+  const showSkeleton = Boolean(isLoading && banners.length === 0);
+  const skeletonSideCardWidth = Math.floor((slideWidth - SIDE_GRID_GAP) / 2);
+  const skeletonSideCardHeight = Math.round((skeletonSideCardWidth * 9) / 16);
+  const sideCardWidth =
+    resolvedSideBanners.length === 1
+      ? slideWidth
+      : skeletonSideCardWidth;
+  const sideCardHeight = Math.round((sideCardWidth * 9) / 16);
+
   useEffect(() => {
     let mounted = true;
     AccessibilityInfo.isReduceMotionEnabled()
@@ -306,6 +347,7 @@ export function HomeHeroSlider({
   }, [reduceMotion, slides.length]);
 
   useEffect(() => {
+    if (showSkeleton) return;
     if (reduceMotion) {
       heroEnterOpacity.setValue(1);
       heroEnterY.setValue(0);
@@ -313,7 +355,7 @@ export function HomeHeroSlider({
       sideEnterY.setValue(0);
       return;
     }
-    Animated.stagger(110, [
+    const animation = Animated.stagger(110, [
       Animated.parallel([
         Animated.timing(heroEnterOpacity, {
           toValue: 1,
@@ -342,11 +384,22 @@ export function HomeHeroSlider({
           useNativeDriver: true,
         }),
       ]),
-    ]).start();
-  }, [heroEnterOpacity, heroEnterY, reduceMotion, sideEnterOpacity, sideEnterY]);
+    ]);
+    animation.start();
+    return () => {
+      animation.stop();
+    };
+  }, [heroEnterOpacity, heroEnterY, reduceMotion, showSkeleton, sideEnterOpacity, sideEnterY]);
 
-  if (isLoading && banners.length === 0) {
-    return <HeroSliderSkeleton slideWidth={slideWidth} slideHeight={slideHeight} />;
+  if (showSkeleton) {
+    return (
+      <HeroSliderSkeleton
+        slideWidth={slideWidth}
+        slideHeight={slideHeight}
+        sideCardWidth={skeletonSideCardWidth}
+        sideCardHeight={skeletonSideCardHeight}
+      />
+    );
   }
 
   const handleMomentumScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -440,6 +493,8 @@ export function HomeHeroSlider({
             <SideBannerCard
               key={banner.id}
               banner={banner}
+              cardWidth={sideCardWidth}
+              cardHeight={sideCardHeight}
               onPress={() => onNavigateLink(banner.linkUrl)}
             />
           ))}
@@ -508,12 +563,11 @@ const styles = StyleSheet.create({
   },
   sideGrid: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     paddingHorizontal: CARD_HORIZONTAL_MARGIN,
-    gap: 12,
+    gap: SIDE_GRID_GAP,
   },
   sideCard: {
-    flex: 1,
-    aspectRatio: 16 / 9,
     borderRadius: 14,
     overflow: 'hidden',
     backgroundColor: '#E2E8F0',
@@ -531,8 +585,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#E2E8F0',
   },
   skeletonSideCard: {
-    flex: 1,
-    aspectRatio: 16 / 9,
     borderRadius: 14,
     backgroundColor: '#E2E8F0',
   },

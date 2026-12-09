@@ -318,8 +318,8 @@ function CollectionTemplateOne({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setSelectedBrand(tab.id)}
-                  className={`relative px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${isActive
-                      ? "text-white shadow-md shadow-blue-700/20"
+                  className={`relative isolate px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ${isActive
+                      ? "bg-blue-700 text-white shadow-md shadow-blue-700/20"
                       : "bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200/80"
                     }`}
                 >
@@ -331,10 +331,10 @@ function CollectionTemplateOne({
                           : `activeBrandPill-${collection.id}`
                       }
                       transition={{ type: "spring", stiffness: 450, damping: 32 }}
-                      className="absolute inset-0 bg-blue-700 rounded-xl -z-10"
+                      className="absolute inset-0 bg-blue-700 rounded-xl z-0"
                     />
                   )}
-                  <span>{tab.label}</span>
+                  <span className="relative z-10">{tab.label}</span>
                 </button>
               );
             })}
@@ -607,7 +607,7 @@ function CollectionTemplateTwo({
                               : `featuredCategoryTab-${collection.id}`
                           }
                           transition={{ type: "spring", stiffness: 450, damping: 34 }}
-                          className="absolute inset-0 bg-slate-900 rounded-xl shadow-xs -z-0"
+                          className="absolute inset-0 bg-slate-900 rounded-xl shadow-xs z-0"
                         />
                       )}
                       <span className="relative z-10">{tab.label}</span>

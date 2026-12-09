@@ -15,6 +15,7 @@ import {
   productsPublicControllerGetCurated,
   resolveMediaUrl,
   settingsControllerGetPublicSettingsExplicit,
+  type HeroSideBannerItemDto,
 } from '@repo/api-client';
 import { env } from '@/shared/config/env';
 import { STALE_TIMES } from '@/shared/api/query-client';
@@ -164,7 +165,11 @@ export function HomeScreen() {
 
   const publicSettings = settingsQ.data?.data as Record<string, unknown> | undefined;
   const heroBanners = settingsQ.data?.data?.heroBanners ?? [];
-  const heroSideBanners = settingsQ.data?.data?.heroSideBanners ?? [];
+  const heroSideBanners =
+    settingsQ.data?.data?.heroSideBanners ??
+    (Array.isArray(publicSettings?.['storefront.hero_side_banners'])
+      ? (publicSettings['storefront.hero_side_banners'] as HeroSideBannerItemDto[])
+      : []);
   const categories = (categoriesQ.data?.data ?? []) as unknown as Array<{
     id: string;
     name: string;
@@ -264,13 +269,18 @@ export function HomeScreen() {
           }}
         />
 
-        {/* 2. Top Category Rounded-Square Strip */}
+        {/* 2. Featured Categories Rounded-Square Strip */}
         {categories.length > 0 ? (
           <View style={styles.section}>
             <View style={styles.sectionHeaderRow}>
-              <Text variant="titleMedium" style={styles.sectionTitle}>
-                {t('home.shopByCategory')}
-              </Text>
+              <View style={styles.sectionHeaderText}>
+                <Text variant="titleMedium" style={styles.sectionTitle}>
+                  {t('home.shopByCategory')}
+                </Text>
+                <Text style={styles.sectionSubtitle}>
+                  {t('home.shopByCategorySubtitle')}
+                </Text>
+              </View>
               <Pressable
                 onPress={() => router.push('/(tabs)/categories' as never)}
                 hitSlop={8}
@@ -446,12 +456,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
     marginBottom: spacing.sm,
+  },
+  sectionHeaderText: {
+    flex: 1,
   },
   sectionTitle: {
     color: azColors.navy,
     fontWeight: '800',
+  },
+  sectionSubtitle: {
+    fontSize: 12,
+    color: azColors.muted,
+    marginTop: 2,
   },
   seeAllText: {
     fontSize: 13,

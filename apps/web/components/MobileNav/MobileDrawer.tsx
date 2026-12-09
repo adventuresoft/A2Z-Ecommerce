@@ -114,7 +114,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
           <div className="flex items-center space-x-2.5">
             <div className="relative h-9 w-9 rounded-lg bg-white border border-slate-200 p-0.5 shrink-0 overflow-hidden flex items-center justify-center shadow-2xs">
               <Image
-                src="/brand/Logo.png"
+                src="/images/Logo.png"
                 alt="A to Z Ecommerce Logo"
                 width={36}
                 height={36}

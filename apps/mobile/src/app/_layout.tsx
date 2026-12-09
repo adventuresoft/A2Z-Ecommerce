@@ -125,6 +125,10 @@ export default function RootLayout() {
                 <Stack.Screen name="track/[trackingNumber]" />
                 <Stack.Screen name="notifications/index" />
                 <Stack.Screen name="wishlist/index" />
+                <Stack.Screen name="info/about" />
+                <Stack.Screen name="info/terms-privacy" />
+                <Stack.Screen name="info/help-faq" />
+                <Stack.Screen name="info/rate-us" />
               </Stack>
             </PersistQueryClientProvider>
           </ErrorBoundary>

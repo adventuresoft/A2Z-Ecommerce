@@ -204,6 +204,40 @@ export function AccountScreen() {
     [isAuthenticated, router, runProtectedAction, t, unreadCount, wishlistedIds.size],
   );
 
+  const infoItems = useMemo<AccountGridItemData[]>(
+    () => [
+      {
+        id: 'help-faq',
+        testID: 'account.helpFaqItem',
+        label: t('info.helpFaqShort'),
+        icon: 'help-circle-outline',
+        onPress: () => router.push('/info/help-faq' as never),
+      },
+      {
+        id: 'about-us',
+        testID: 'account.aboutUsItem',
+        label: t('info.aboutUs'),
+        icon: 'information-outline',
+        onPress: () => router.push('/info/about' as never),
+      },
+      {
+        id: 'terms-privacy',
+        testID: 'account.termsPrivacyItem',
+        label: t('info.termsPrivacyShort'),
+        icon: 'file-document-outline',
+        onPress: () => router.push('/info/terms-privacy' as never),
+      },
+      {
+        id: 'rate-us',
+        testID: 'account.rateUsItem',
+        label: t('info.rateUs'),
+        icon: 'star-outline',
+        onPress: () => router.push('/info/rate-us' as never),
+      },
+    ],
+    [router, t],
+  );
+
   const userContact =
     typeof user?.phone === 'string' && user.phone
       ? user.phone
@@ -236,7 +270,10 @@ export function AccountScreen() {
         {/* Section 2: Account & Services */}
         <AccountGridSection title={t('account.services')} items={serviceItems} />
 
-        {/* Section 3: Language Preference */}
+        {/* Section 3: Support & Info */}
+        <AccountGridSection title={t('account.supportAndInfo')} items={infoItems} />
+
+        {/* Section 4: Language Preference */}
         <View style={styles.langCard}>
           <Text style={styles.sectionTitle}>{t('account.language')}</Text>
           <SegmentedButtons

@@ -23,7 +23,8 @@
     "hello": "হ্যালো,",
     "signIn": "সাইন ইন",
     "searchPlaceholder": "ইলেকট্রনিক্স, ফ্যাশন, গ্রোসারি খুঁজুন...",
-    "shopByCategory": "টপ ক্যাটাগরি",
+    "shopByCategory": "ফিচার্ড ক্যাটাগরি",
+    "shopByCategorySubtitle": "আমাদের বিস্তৃত টেক প্রোডাক্টের কালেকশন ঘুরে দেখুন",
     "flashDeals": "আজকের ডিল",
     "featured": "ফিচার্ড প্রোডাক্ট",
     "newArrivals": "নতুন এসেছে",
@@ -165,6 +166,7 @@
     "shipped": "শিপড",
     "delivered": "ডেলিভারড",
     "services": "অ্যাকাউন্ট ও সার্ভিস",
+    "supportAndInfo": "সাপোর্ট ও তথ্য",
     "addresses": "ঠিকানা",
     "notifications": "নোটিফিকেশন",
     "pushAlerts": "পুশ অ্যালার্ট",
@@ -178,6 +180,14 @@
     "deleteConfirmTitle": "স্থায়ীভাবে অ্যাকাউন্ট মুছবেন?",
     "deleteConfirmBody": "আপনার প্রোফাইল, ঠিকানা, উইশলিস্ট ও কার্ট মুছে যাবে। আইনি হিসাবের জন্য অর্ডার রেকর্ড সংরক্ষিত থাকবে।",
     "logout": "লগআউট"
+  },
+  "info": {
+    "aboutUs": "আমাদের সম্পর্কে",
+    "termsPrivacy": "শর্তাবলী ও গোপনীয়তা নীতি",
+    "termsPrivacyShort": "শর্ত ও নীতি",
+    "helpFaq": "হেল্প সেন্টার ও FAQ",
+    "helpFaqShort": "হেল্প ও FAQ",
+    "rateUs": "রেটিং দিন"
   },
   "update": {
     "forceTitle": "আপডেট আবশ্যক",
