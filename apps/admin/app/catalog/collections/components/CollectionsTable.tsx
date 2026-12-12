@@ -39,8 +39,8 @@ function resolveBannerUrl(url?: string | null): string {
 }
 
 function getTemplateLabel(template?: string): string {
-  if (template === "collection-1") return "Editorial Grid";
-  if (template === "collection-2") return "Campaign Split";
+  if (template === "collection-1") return "Spotlight 2×2 Slider";
+  if (template === "collection-2") return "Tabbed 5-Card Slider";
   return "Default";
 }
 

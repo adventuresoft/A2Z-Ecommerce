@@ -670,7 +670,7 @@ const PRODUCTS: ProductSeed[] = [
         attrs: [{ attr: 'Color', value: 'Silver' }],
       },
     ],
-    collections: ['flash-sale', 'trending-electronics-tech'],
+    collections: ['flash-sale', 'trending-electronics-tech', 'motorcycle-parts-rider-gear'],
   },
   {
     title: 'ASUS RT-AX57 AX3000 Dual-Band Wi-Fi 6 Gigabit Router',
@@ -935,7 +935,7 @@ const PRODUCTS: ProductSeed[] = [
         attrs: [{ attr: 'Size', value: 'XL' }, { attr: 'Color', value: 'Obsidian Black' }],
       },
     ],
-    collections: ['fashion-sports-lifestyle'],
+    collections: ['fashion-sports-lifestyle', 'motorcycle-parts-rider-gear'],
   },
   {
     title: 'Adidas Commuter 26L Water-Repellent Laptop Backpack',
@@ -972,7 +972,7 @@ const PRODUCTS: ProductSeed[] = [
         attrs: [{ attr: 'Color', value: 'Midnight Navy' }],
       },
     ],
-    collections: ['fashion-sports-lifestyle'],
+    collections: ['fashion-sports-lifestyle', 'motorcycle-parts-rider-gear'],
   },
   {
     title: 'Polarized UV400 Classic Wayfarer Sunglasses',
@@ -1001,7 +1001,7 @@ const PRODUCTS: ProductSeed[] = [
         attrs: [{ attr: 'Color', value: 'Obsidian Black' }],
       },
     ],
-    collections: ['fashion-sports-lifestyle', 'flash-sale'],
+    collections: ['fashion-sports-lifestyle', 'flash-sale', 'motorcycle-parts-rider-gear'],
   },
 
   // 5. SPORTS & OUTDOORS (4)

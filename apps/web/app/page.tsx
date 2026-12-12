@@ -39,7 +39,7 @@ export default function HomePage() {
             apiClient.get<PublicSettingsResponse>("/settings/public", { skipAuth: true }),
             apiClient.get<any[]>("/brands/public?showOnHome=true", { skipAuth: true }),
             apiClient.get<BrowseCatalogCategory[]>("/categories/browse-catalog", { skipAuth: true }),
-            apiClient.get<PublicHomeCollection[]>("/collections/home", { skipAuth: true }),
+            apiClient.get<PublicHomeCollection[]>("/collections/home?limit=16", { skipAuth: true }),
           ]);
 
         if (!isMounted) return;

@@ -909,8 +909,8 @@ export function CollectionForm({
                   onChange={(e) => setDesignTemplate(e.target.value as CollectionDesignTemplate)}
                 >
                   <option value="default">Default (5-Product Slider)</option>
-                  <option value="collection-1">Collection-1 (Spotlight + Brand Filter Grid)</option>
-                  <option value="collection-2">Collection-2 (Category Tabs + 5-Column Grid)</option>
+                  <option value="collection-1">Collection-1 (Spotlight + 2×2 4-Product Slider)</option>
+                  <option value="collection-2">Collection-2 (Category Tabs + 5-Product Slider)</option>
                 </select>
                 <span className="text-muted small d-block mt-1">
                   Select how this collection is styled on the home page when &ldquo;Show on Home Page&rdquo; is enabled.
