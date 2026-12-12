@@ -336,7 +336,7 @@ export default function CollectionsPage() {
               >
                 <option value="">All templates</option>
                 <option value="default">Default</option>
-                <option value="collection-1">Spotlight 2×2 Slider</option>
+                <option value="collection-1">Spotlight 4-Card Slider</option>
                 <option value="collection-2">Tabbed 5-Card Slider</option>
               </select>
               {hasActiveFilters && (

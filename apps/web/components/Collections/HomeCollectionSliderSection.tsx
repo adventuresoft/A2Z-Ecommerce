@@ -41,15 +41,6 @@ interface CollectionSectionItemProps {
   wishlistIds: Set<string>;
 }
 
-function chunkProducts<T>(items: T[], size: number): T[][] {
-  if (size <= 0) return [items];
-  const pages: T[][] = [];
-  for (let i = 0; i < items.length; i += size) {
-    pages.push(items.slice(i, i + size));
-  }
-  return pages;
-}
-
 /**
  * Template: "default" — Categories-style header + 5-Card Product Swiper Slider (autoplay OFF)
  */
@@ -197,8 +188,8 @@ function CollectionDefaultSlider({
 }
 
 /**
- * Template: "collection-1" — Editorial Bento Spotlight + 2×2 (4-Product) Interactive Slider
- * Header + Brand Filter Tabs + Prev/Next Page Controls + Left Flagship Spotlight + Right 2×2 Product Slider
+ * Template: "collection-1" — Editorial Bento Spotlight + 1-Row 4-Column Interactive Slider
+ * Header + Brand Filter Tabs + Prev/Next Controls + Left Flagship Spotlight + Right 1×4 Product Slider
  */
 function CollectionTemplateOne({
   collection,
@@ -213,7 +204,8 @@ function CollectionTemplateOne({
   const [isHeroAdded, setIsHeroAdded] = useState(false);
 
   const [swiperInstance, setSwiperInstance] = useState<SwiperType | null>(null);
-  const [activePage, setActivePage] = useState<number>(0);
+  const [activeSnap, setActiveSnap] = useState<number>(0);
+  const [snapCount, setSnapCount] = useState<number>(1);
   const [isBeginning, setIsBeginning] = useState<boolean>(true);
   const [isEnd, setIsEnd] = useState<boolean>(false);
 
@@ -250,13 +242,9 @@ function CollectionTemplateOne({
     return brandDeals.length > 0 ? [...brandDeals, ...otherDeals] : otherDeals;
   }, [products, selectedBrand, heroProduct]);
 
-  const productPages = useMemo(
-    () => chunkProducts(sliderProducts, 4),
-    [sliderProducts]
-  );
-
   const updateSliderState = useCallback((swiper: SwiperType) => {
-    setActivePage(swiper.activeIndex);
+    setActiveSnap(swiper.snapIndex ?? 0);
+    setSnapCount(swiper.snapGrid?.length ?? 1);
     setIsBeginning(swiper.isBeginning);
     setIsEnd(swiper.isEnd);
   }, []);
@@ -265,10 +253,8 @@ function CollectionTemplateOne({
     if (!swiperInstance || swiperInstance.destroyed) return;
     swiperInstance.update();
     swiperInstance.slideTo(0, 0);
-    setActivePage(0);
-    setIsBeginning(true);
-    setIsEnd(productPages.length <= 1);
-  }, [selectedBrand, productPages.length, swiperInstance]);
+    updateSliderState(swiperInstance);
+  }, [selectedBrand, sliderProducts.length, swiperInstance, updateSliderState]);
 
   const heroSaveBDT =
     heroProduct.regularPrice && heroProduct.regularPrice > heroProduct.price
@@ -286,7 +272,7 @@ function CollectionTemplateOne({
 
   const collectionHref = `/collections/${collection.slug}`;
   const heroProductUrl = `/product/${heroProduct.slug || heroProduct.id}`;
-  const hasMultiplePages = productPages.length > 1;
+  const hasMultipleSnaps = snapCount > 1;
 
   return (
     <section
@@ -341,8 +327,8 @@ function CollectionTemplateOne({
           </Link>
         </div>
 
-        {/* 2. Unified Brand Filter Tabs + Right-Side 4-Card Slider Controls */}
-        {(brandTabs.length > 1 || hasMultiplePages) && (
+        {/* 2. Unified Brand Filter Tabs + Right-Side 4-Column Slider Controls */}
+        {(brandTabs.length > 1 || hasMultipleSnaps) && (
           <div className="flex flex-wrap items-center justify-between gap-3 mb-7">
             {brandTabs.length > 1 ? (
               <div
@@ -385,14 +371,14 @@ function CollectionTemplateOne({
               <div />
             )}
 
-            {hasMultiplePages && (
+            {hasMultipleSnaps && (
               <div className="flex items-center gap-2.5 ml-auto shrink-0">
                 <span
                   aria-live="polite"
                   className="text-xs font-bold text-slate-500 tabular-nums px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200/80"
                 >
-                  {String(activePage + 1).padStart(2, "0")} /{" "}
-                  {String(productPages.length).padStart(2, "0")}
+                  {String(activeSnap + 1).padStart(2, "0")} /{" "}
+                  {String(snapCount).padStart(2, "0")}
                 </span>
 
                 <div className="flex items-center gap-1.5">
@@ -400,7 +386,7 @@ function CollectionTemplateOne({
                     type="button"
                     onClick={() => swiperInstance?.slidePrev()}
                     disabled={isBeginning}
-                    aria-label={`Previous 4 products in ${collection.name}`}
+                    aria-label={`Previous products in ${collection.name}`}
                     className={`w-9 h-9 rounded-full flex items-center justify-center border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                       isBeginning
                         ? "opacity-35 cursor-not-allowed bg-slate-100 text-slate-400 border-slate-200"
@@ -414,7 +400,7 @@ function CollectionTemplateOne({
                     type="button"
                     onClick={() => swiperInstance?.slideNext()}
                     disabled={isEnd}
-                    aria-label={`Next 4 products in ${collection.name}`}
+                    aria-label={`Next products in ${collection.name}`}
                     className={`w-9 h-9 rounded-full flex items-center justify-center border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                       isEnd
                         ? "opacity-35 cursor-not-allowed bg-slate-100 text-slate-400 border-slate-200"
@@ -570,48 +556,50 @@ function CollectionTemplateOne({
             </div>
           </div>
 
-          {/* Right Column: 2×2 (4-Product) Interactive Page Slider */}
-          <div className="lg:col-span-8 min-w-0 flex flex-col justify-between">
-            <div className="relative -mx-1.5 px-1.5 flex-1">
+          {/* Right Column: 1-Row × 4-Column Interactive Product Slider */}
+          <div className="lg:col-span-8 min-w-0 flex flex-col justify-center">
+            <div className="relative -mx-1.5 px-1.5">
               <Swiper
                 key={`${collection.id}-${selectedBrand}`}
                 modules={[Navigation, A11y]}
                 loop={false}
                 autoplay={false}
                 speed={prefersReducedMotion ? 0 : 520}
-                slidesPerView={1}
-                spaceBetween={16}
-                grabCursor={hasMultiplePages}
+                slidesPerView={1.4}
+                spaceBetween={12}
+                grabCursor={true}
                 watchSlidesProgress={true}
+                breakpoints={{
+                  320: { slidesPerView: 1.4, spaceBetween: 12, slidesPerGroup: 1 },
+                  480: { slidesPerView: 2.05, spaceBetween: 12, slidesPerGroup: 1 },
+                  640: { slidesPerView: 2.6, spaceBetween: 14, slidesPerGroup: 1 },
+                  768: { slidesPerView: 3.1, spaceBetween: 14, slidesPerGroup: 1 },
+                  1024: { slidesPerView: 4, spaceBetween: 12, slidesPerGroup: 1 },
+                  1280: { slidesPerView: 4, spaceBetween: 14, slidesPerGroup: 1 },
+                }}
                 onSwiper={(swiper) => {
                   setSwiperInstance(swiper);
                   updateSliderState(swiper);
                 }}
                 onSlideChange={updateSliderState}
+                onSnapGridLengthChange={updateSliderState}
                 onResize={updateSliderState}
                 onReachBeginning={() => setIsBeginning(true)}
                 onReachEnd={() => setIsEnd(true)}
                 onFromEdge={updateSliderState}
-                className="!py-1 !px-0.5 h-full select-none overflow-hidden"
+                className="!py-2 !px-1 select-none overflow-hidden"
               >
-                {productPages.map((pageItems, pageIdx) => (
-                  <SwiperSlide
-                    key={`page-${pageIdx}-${pageItems[0]?.id ?? pageIdx}`}
-                    className="!h-auto flex"
-                  >
-                    <div className="w-full grid grid-cols-2 gap-3.5 sm:gap-4 content-start">
-                      {pageItems.map((item, idx) => (
-                        <div key={item.id} className="h-full">
-                          <ProductCard
-                            product={item}
-                            index={idx}
-                            onAddToCart={onAddToCart}
-                            onToggleWishlist={onToggleWishlist}
-                            isWishlisted={wishlistIds.has(item.id)}
-                            variant="compact"
-                          />
-                        </div>
-                      ))}
+                {sliderProducts.map((item, idx) => (
+                  <SwiperSlide key={item.id} className="!h-auto flex">
+                    <div className="w-full h-full">
+                      <ProductCard
+                        product={item}
+                        index={idx}
+                        onAddToCart={onAddToCart}
+                        onToggleWishlist={onToggleWishlist}
+                        isWishlisted={wishlistIds.has(item.id)}
+                        variant="compact"
+                      />
                     </div>
                   </SwiperSlide>
                 ))}
@@ -619,24 +607,21 @@ function CollectionTemplateOne({
             </div>
 
             {/* Clickable Minimal Slide Progress Pill Dots */}
-            {hasMultiplePages && (
+            {hasMultipleSnaps && (
               <div
                 role="tablist"
-                aria-label={`${collection.name} product pages`}
+                aria-label={`${collection.name} slide positions`}
                 className="mt-4 flex items-center justify-center gap-1.5"
               >
-                {productPages.map((_, idx) => {
-                  const active = idx === activePage;
+                {Array.from({ length: snapCount }).map((_, idx) => {
+                  const active = idx === activeSnap;
                   return (
                     <button
                       key={idx}
                       type="button"
                       role="tab"
                       aria-selected={active}
-                      aria-label={`Show products ${idx * 4 + 1} to ${Math.min(
-                        (idx + 1) * 4,
-                        sliderProducts.length
-                      )}`}
+                      aria-label={`Slide position ${idx + 1} of ${snapCount}`}
                       onClick={() => swiperInstance?.slideTo(idx)}
                       className="py-2 px-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-full"
                     >
