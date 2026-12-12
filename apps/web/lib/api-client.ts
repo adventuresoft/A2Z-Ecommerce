@@ -1,5 +1,12 @@
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+function getApiBaseUrl(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    return `${window.location.protocol}//${window.location.hostname}:3001/api/v1`;
+  }
+  return 'http://localhost:3001/api/v1';
+}
 
 let inMemoryToken: string | null = null;
 let isRefreshing = false;
@@ -46,10 +53,15 @@ export async function request<T = any>(
   endpoint: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${endpoint}`;
+  const baseUrl = getApiBaseUrl();
+  const url = endpoint.startsWith('http') ? endpoint : `${baseUrl}${endpoint}`;
   const headers = new Headers(options.headers || {});
 
-  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+  if (
+    options.body !== undefined &&
+    !headers.has('Content-Type') &&
+    !(options.body instanceof FormData)
+  ) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -64,7 +76,18 @@ export async function request<T = any>(
   };
 
   try {
-    const response = await fetch(url, fetchOptions);
+    let response: Response;
+    try {
+      response = await fetch(url, fetchOptions);
+    } catch (networkErr) {
+      const method = (options.method || 'GET').toUpperCase();
+      if (method === 'GET' && !options._retry) {
+        await new Promise((r) => setTimeout(r, 1200));
+        response = await fetch(url, fetchOptions);
+      } else {
+        throw networkErr;
+      }
+    }
 
     if (response.status === 401 && !options._retry && !endpoint.includes('/auth/')) {
       if (isRefreshing) {
@@ -83,7 +106,7 @@ export async function request<T = any>(
       isRefreshing = true;
 
       try {
-        const refreshResponse = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        const refreshResponse = await fetch(`${baseUrl}/auth/refresh`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',

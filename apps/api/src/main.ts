@@ -94,7 +94,7 @@ async function bootstrap() {
   SwaggerModule.setup('api/docs', app, document);
 
   const port = configService.get<number>('PORT', 3001);
-  await app.listen(port, '0.0.0.0');
-  console.log(`[NestJS] API server is ready at http://localhost:${port}/api/v1 (LAN: 0.0.0.0:${port})`);
+  await app.listen(port);
+  console.log(`[NestJS] API server is ready at http://localhost:${port}/api/v1 (dual-stack IPv4/IPv6 :${port})`);
 }
 await bootstrap();

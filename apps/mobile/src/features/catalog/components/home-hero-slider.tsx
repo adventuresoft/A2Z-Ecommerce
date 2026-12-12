@@ -29,40 +29,51 @@ const isGifUrl = (url?: string | null) =>
 
 const DEFAULT_MOBILE_HERO_BANNERS: HeroBannerItemDto[] = [
   {
-    id: 'default-hero-1',
-    altText: 'Featured tech deals',
-    linkUrl: '/flash-sale',
-    imageUrl:
-      'https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=800&h=450&q=85',
+    id: 'hero-motorcycle-parts',
+    altText: 'Motorcycle Parts & Gear — Helmets, Engine Oils, LED Lights & Brakes',
+    linkUrl: '/category/motorcycle-parts',
+    imageUrl: '/uploads/banners/hero-motorcycle-parts.webp',
+    tabletImageUrl: '/uploads/banners/hero-motorcycle-parts-tablet.webp',
+    mobileImageUrl: '/uploads/banners/hero-motorcycle-parts-mobile.webp',
     isActive: true,
     sortOrder: 0,
   },
   {
-    id: 'default-hero-2',
-    altText: 'Premium audio collection',
-    linkUrl: '/categories',
-    imageUrl:
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&h=450&q=85',
+    id: 'hero-electronics',
+    altText: 'Next-Gen Electronics — Smartphones, Laptops, 4K TVs & Audio',
+    linkUrl: '/category/electronics',
+    imageUrl: '/uploads/banners/hero-electronics.webp',
+    tabletImageUrl: '/uploads/banners/hero-electronics-tablet.webp',
+    mobileImageUrl: '/uploads/banners/hero-electronics-mobile.webp',
     isActive: true,
     sortOrder: 1,
+  },
+  {
+    id: 'hero-home-appliances',
+    altText: 'Home Appliances — Kitchen, Air Care & Smart Living Essentials',
+    linkUrl: '/category/home-living',
+    imageUrl: '/uploads/banners/hero-home-appliances.webp',
+    tabletImageUrl: '/uploads/banners/hero-home-appliances-tablet.webp',
+    mobileImageUrl: '/uploads/banners/hero-home-appliances-mobile.webp',
+    isActive: true,
+    sortOrder: 2,
   },
 ];
 
 const DEFAULT_MOBILE_SIDE_BANNERS: HeroSideBannerItemDto[] = [
   {
-    id: 'default-side-1',
-    altText: 'Mega flash deals',
-    imageUrl:
-      'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?auto=format&fit=crop&w=600&h=340&q=85',
+    id: 'side-discount-gif',
+    altText: 'Mega Flash Sale — Up to 60% Off Limited-Time Deals',
+    imageUrl: '/uploads/banners/hero-side-discount.gif',
     linkUrl: '/flash-sale',
     sortOrder: 0,
     isActive: true,
   },
   {
-    id: 'default-side-2',
-    altText: 'Hire Verified Local Freelancers & Experts',
-    imageUrl: '/uploads/banners/side-banner-freelance.gif',
-    linkUrl: '/shop',
+    id: 'side-freelance-gif',
+    altText: 'Hire Verified Local Freelancers & Experts — Zero Commission',
+    imageUrl: '/uploads/banners/hero-side-freelance.gif',
+    linkUrl: '/hire',
     sortOrder: 1,
     isActive: true,
   },

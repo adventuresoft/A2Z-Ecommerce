@@ -28,41 +28,42 @@ interface ResolvedSideBanner {
 
 const DEFAULT_HERO_SLIDES: ResolvedHeroSlide[] = [
   {
-    id: "default-hero-1",
-    desktopUrl:
-      "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=1200&h=675&q=85",
-    tabletUrl:
-      "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=1024&h=450&q=85",
-    mobileUrl:
-      "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=800&h=450&q=85",
-    alt: "Featured tech deals",
-    linkUrl: "/flash-sale",
+    id: "hero-motorcycle-parts",
+    desktopUrl: "/uploads/banners/hero-motorcycle-parts.webp",
+    tabletUrl: "/uploads/banners/hero-motorcycle-parts-tablet.webp",
+    mobileUrl: "/uploads/banners/hero-motorcycle-parts-mobile.webp",
+    alt: "Motorcycle Parts & Gear — Helmets, Engine Oils, LED Lights & Brakes",
+    linkUrl: "/category/motorcycle-parts",
   },
   {
-    id: "default-hero-2",
-    desktopUrl:
-      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1200&h=675&q=85",
-    tabletUrl:
-      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1024&h=450&q=85",
-    mobileUrl:
-      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&h=450&q=85",
-    alt: "Premium audio collection",
-    linkUrl: "/shop",
+    id: "hero-electronics",
+    desktopUrl: "/uploads/banners/hero-electronics.webp",
+    tabletUrl: "/uploads/banners/hero-electronics-tablet.webp",
+    mobileUrl: "/uploads/banners/hero-electronics-mobile.webp",
+    alt: "Next-Gen Electronics — Smartphones, Laptops, 4K TVs & Audio",
+    linkUrl: "/category/electronics",
+  },
+  {
+    id: "hero-home-appliances",
+    desktopUrl: "/uploads/banners/hero-home-appliances.webp",
+    tabletUrl: "/uploads/banners/hero-home-appliances-tablet.webp",
+    mobileUrl: "/uploads/banners/hero-home-appliances-mobile.webp",
+    alt: "Home Appliances — Kitchen, Air Care & Smart Living Essentials",
+    linkUrl: "/category/home-living",
   },
 ];
 
 const DEFAULT_SIDE_BANNERS: ResolvedSideBanner[] = [
   {
-    id: "default-side-1",
-    imageUrl:
-      "https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?auto=format&fit=crop&w=600&h=340&q=85",
-    alt: "Mega flash deals",
+    id: "side-discount-gif",
+    imageUrl: "/uploads/banners/hero-side-discount.gif",
+    alt: "Mega Flash Sale — Up to 60% Off Limited-Time Deals",
     linkUrl: "/flash-sale",
   },
   {
-    id: "default-side-2",
-    imageUrl: "/uploads/banners/side-banner-freelance.gif",
-    alt: "Hire Verified Local Freelancers & Experts",
+    id: "side-freelance-gif",
+    imageUrl: "/uploads/banners/hero-side-freelance.gif",
+    alt: "Hire Verified Local Freelancers & Experts — Zero Commission",
     linkUrl: "/hire",
   },
 ];
@@ -179,7 +180,14 @@ export function HeroSlider({
     const active = (banners ?? []).filter(
       (b) => b && b.isActive !== false && b.imageUrl?.trim(),
     );
-    if (active.length === 0) return DEFAULT_HERO_SLIDES;
+    if (active.length === 0) {
+      return DEFAULT_HERO_SLIDES.map((s) => ({
+        ...s,
+        desktopUrl: resolveMedia(s.desktopUrl),
+        tabletUrl: resolveMedia(s.tabletUrl),
+        mobileUrl: resolveMedia(s.mobileUrl),
+      }));
+    }
 
     return active.map((b, idx) => {
       const desktopUrl = resolveMedia(b.imageUrl);
