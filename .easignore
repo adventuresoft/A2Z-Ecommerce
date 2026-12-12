@@ -1,0 +1,39 @@
+# Standard ignores (replaces .gitignore during EAS archive creation)
+node_modules/
+.pnp
+.pnp.js
+.env
+.env.local
+.env.*.local
+coverage/
+.turbo/
+.vercel/
+.next/
+.expo/
+out/
+build/
+dist/
+*.log
+.DS_Store
+*.pem
+
+# Exclude non-mobile apps (keep only package.json for pnpm lockfile resolution)
+apps/web/*
+!apps/web/package.json
+apps/admin/*
+!apps/admin/package.json
+apps/api/*
+!apps/api/package.json
+
+# Exclude repo-level non-mobile assets and docs
+uploads/
+docs/
+openspec/
+.agents/
+
+# Exclude Android local build outputs if any
+apps/mobile/android/.gradle/
+apps/mobile/android/build/
+apps/mobile/android/app/build/
+apps/mobile/android/local.properties
+

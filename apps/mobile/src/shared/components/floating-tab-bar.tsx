@@ -42,7 +42,7 @@ const TabSlot = React.memo(function TabSlot({
     transform: [{ scale: scale.value }],
   }));
 
-  const iconColor = isFocused ? azColors.primary : azColors.muted;
+  const iconColor = isFocused ? '#FFFFFF' : 'rgba(255, 255, 255, 0.78)';
 
   return (
     <AnimatedPressable
@@ -156,44 +156,44 @@ const styles = StyleSheet.create({
     backgroundColor: azColors.page,
     paddingHorizontal: spacing.md,
     paddingTop: spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: azColors.border,
   },
   pillBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: azColors.surface,
-    borderRadius: radius.pill,
-    padding: 5,
+    backgroundColor: azColors.primary,
+    borderRadius: 15,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
     borderWidth: 1,
-    borderColor: azColors.border,
+    borderColor: azColors.primaryHover,
     shadowColor: azColors.navy,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+    elevation: 6,
   },
   tabItem: {
     flex: 1,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 7,
+    paddingVertical: 6,
     paddingHorizontal: 6,
-    borderRadius: radius.pill,
-    gap: 2,
+    borderRadius: radius.md,
+    gap: 3,
     position: 'relative',
   },
   tabItemActive: {
-    backgroundColor: azColors.primarySoft,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
   activeIndicator: {
     position: 'absolute',
-    top: 2,
-    width: 22,
-    height: 3,
+    top: 3,
+    width: 20,
+    height: 2.5,
     borderRadius: 2,
-    backgroundColor: azColors.accent,
+    backgroundColor: '#FFFFFF',
   },
   iconWrap: {
     position: 'relative',
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 4,
     borderWidth: 1.5,
-    borderColor: azColors.surface,
+    borderColor: azColors.primary,
   },
   badgeText: {
     color: '#FFFFFF',
@@ -223,13 +223,14 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 11,
     lineHeight: 14,
+    letterSpacing: 0.1,
   },
   labelActive: {
-    color: azColors.primary,
+    color: '#FFFFFF',
     fontWeight: '700',
   },
   labelInactive: {
-    color: azColors.muted,
+    color: 'rgba(255, 255, 255, 0.78)',
     fontWeight: '600',
   },
 });

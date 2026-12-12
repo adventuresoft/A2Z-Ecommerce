@@ -1,7 +1,15 @@
+const path = require('path');
+
 module.exports = function (api) {
   api.cache(true);
+  const expoDir = path.dirname(require.resolve('expo/package.json', { paths: [__dirname] }));
+  const babelPresetExpo = require.resolve('babel-preset-expo', { paths: [__dirname, expoDir] });
+  const reanimatedPlugin = require.resolve('react-native-reanimated/plugin', {
+    paths: [__dirname],
+  });
+
   return {
-    presets: ['babel-preset-expo'],
-    plugins: ['react-native-reanimated/plugin'],
+    presets: [babelPresetExpo],
+    plugins: [reanimatedPlugin],
   };
 };

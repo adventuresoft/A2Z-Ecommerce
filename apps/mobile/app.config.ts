@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
+import { withAndroidManifest } from 'expo/config-plugins';
 
 type AppEnv = 'development' | 'staging' | 'production';
 
@@ -43,15 +44,18 @@ const ENV_MATRIX: Record<
 
 const envConfig = ENV_MATRIX[APP_ENV] ?? ENV_MATRIX.development;
 
-export default ({ config }: ConfigContext): ExpoConfig => ({
-  ...config,
-  name: envConfig.name,
-  slug: 'a-to-z-ecommerce',
-  version: '1.0.0',
-  orientation: 'portrait',
-  scheme: [envConfig.scheme, 'azecommerce'],
-  userInterfaceStyle: 'light',
-  runtimeVersion: '1.0.0',
+export default ({ config }: ConfigContext): ExpoConfig => {
+  const baseConfig: ExpoConfig = {
+    ...config,
+    owner: 'mdismail773',
+    name: envConfig.name,
+    slug: 'a-to-z-ecommerce',
+    version: '1.0.0',
+    orientation: 'portrait',
+    icon: './assets/icon.png',
+    scheme: [envConfig.scheme, 'azecommerce'],
+    userInterfaceStyle: 'light',
+    runtimeVersion: '1.0.0',
   ios: {
     supportsTablet: false,
     bundleIdentifier: envConfig.iosBundleId,
@@ -79,7 +83,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: envConfig.androidPackage,
     adaptiveIcon: {
-      backgroundColor: '#1D4ED8',
+      foregroundImage: './assets/adaptive-icon.png',
+      backgroundColor: '#FFFFFF',
     },
     permissions: ['POST_NOTIFICATIONS'],
     intentFilters:
@@ -138,11 +143,24 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   extra: {
     appEnv: APP_ENV,
     eas: {
-      projectId: process.env.EAS_PROJECT_ID || '00000000-0000-0000-0000-000000000000',
+      projectId: process.env.EAS_PROJECT_ID || '8ecc7f82-1886-442a-812d-960a1838c1b0',
     },
   },
   updates: {
     enabled: APP_ENV !== 'development',
     fallbackToCacheTimeout: 0,
   },
-});
+  };
+
+  if (envConfig.usesCleartextTraffic) {
+    return withAndroidManifest(baseConfig, (cfg) => {
+      const app = cfg.modResults.manifest.application?.[0];
+      if (app?.$) {
+        app.$['android:usesCleartextTraffic'] = 'true';
+      }
+      return cfg;
+    });
+  }
+
+  return baseConfig;
+};
