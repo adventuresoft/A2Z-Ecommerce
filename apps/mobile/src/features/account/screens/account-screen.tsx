@@ -3,12 +3,9 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import {
   Appbar,
   Button,
-  Dialog,
-  Portal,
   SegmentedButtons,
   Snackbar,
   Text,
-  TextInput,
 } from 'react-native-paper';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
@@ -29,6 +26,7 @@ import {
   AccountGridSection,
   type AccountGridItemData,
 } from '../components/account-grid-section';
+import { DeleteAccountDialog } from '../components/delete-account-dialog';
 
 export function AccountScreen() {
   const { t } = useTranslation();
@@ -46,6 +44,7 @@ export function AccountScreen() {
 
   const [deleteVisible, setDeleteVisible] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [snackMsg, setSnackMsg] = useState<string | null>(null);
 
@@ -76,9 +75,10 @@ export function AccountScreen() {
 
   const handleDeleteAccount = useCallback(async () => {
     if (!deletePassword.trim()) {
-      setSnackMsg('Please enter your password to confirm account deletion.');
+      setDeleteError(t('account.deletePasswordRequired'));
       return;
     }
+    setDeleteError(null);
     setBusy(true);
     try {
       const res = await accountControllerDeleteAccount({ password: deletePassword });
@@ -86,10 +86,11 @@ export function AccountScreen() {
         await clearLocalAuthState();
         setDeleteVisible(false);
         setDeletePassword('');
+        setDeleteError(null);
         setSnackMsg('Your account has been permanently deactivated.');
       }
     } catch (err) {
-      setSnackMsg(err instanceof ApiError ? err.message : t('app.errorSubtitle'));
+      setDeleteError(err instanceof ApiError ? err.message : t('app.errorSubtitle'));
     } finally {
       setBusy(false);
     }
@@ -306,7 +307,10 @@ export function AccountScreen() {
               mode="text"
               textColor={azColors.danger}
               disabled={busy}
-              onPress={() => setDeleteVisible(true)}
+              onPress={() => {
+                setDeleteError(null);
+                setDeleteVisible(true);
+              }}
             >
               {t('account.deleteAccount')}
             </Button>
@@ -316,36 +320,21 @@ export function AccountScreen() {
         <Text style={styles.versionText}>{`Version - ${appVersion}`}</Text>
       </ScrollView>
 
-      {/* Delete Account Dialog */}
-      <Portal>
-        <Dialog visible={deleteVisible} onDismiss={() => setDeleteVisible(false)}>
-          <Dialog.Title>{t('account.deleteConfirmTitle')}</Dialog.Title>
-          <Dialog.Content style={styles.dialogContent}>
-            <Text variant="bodySmall" style={styles.muted}>
-              {t('account.deleteConfirmBody')}
-            </Text>
-            <TextInput
-              testID="account.deletePasswordInput"
-              mode="outlined"
-              label={t('auth.passwordLabel')}
-              secureTextEntry
-              value={deletePassword}
-              onChangeText={setDeletePassword}
-            />
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => setDeleteVisible(false)}>{t('app.cancel')}</Button>
-            <Button
-              testID="account.confirmDeleteButton"
-              textColor={azColors.danger}
-              loading={busy}
-              onPress={() => void handleDeleteAccount()}
-            >
-              {t('account.deleteAccount')}
-            </Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
+      <DeleteAccountDialog
+        visible={deleteVisible}
+        password={deletePassword}
+        busy={busy}
+        errorMessage={deleteError}
+        onChangePassword={(value) => {
+          setDeletePassword(value);
+          if (deleteError) setDeleteError(null);
+        }}
+        onDismiss={() => {
+          setDeleteVisible(false);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void handleDeleteAccount()}
+      />
 
       <Snackbar visible={Boolean(snackMsg)} onDismiss={() => setSnackMsg(null)} duration={2600}>
         {snackMsg}
@@ -403,12 +392,6 @@ const styles = StyleSheet.create({
   },
   ctaContent: {
     minHeight: 48,
-  },
-  dialogContent: {
-    gap: spacing.sm,
-  },
-  muted: {
-    color: azColors.muted,
   },
   versionText: {
     textAlign: 'center',

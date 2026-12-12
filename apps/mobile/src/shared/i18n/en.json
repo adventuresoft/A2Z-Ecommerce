@@ -177,8 +177,10 @@
     "search": "Search",
     "language": "Language",
     "deleteAccount": "Delete Account",
+    "deleteWarningBadge": "Permanent Action",
     "deleteConfirmTitle": "Delete Account Permanently?",
     "deleteConfirmBody": "Your profile, addresses, wishlist, and cart will be removed. Order history is kept for legal accounting.",
+    "deletePasswordRequired": "Please enter your password to confirm account deletion.",
     "logout": "Sign Out"
   },
   "info": {
